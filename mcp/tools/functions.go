@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -152,15 +153,18 @@ type deleteFunctionInput struct {
 
 type deployFunctionInput struct {
 	FunctionID     string           `json:"function_id" jsonschema:"The function's id, e.g. fn_…"`
-	Runtime        string           `json:"runtime" jsonschema:"nodejs22 or python3.13."`
-	Filename       string           `json:"filename" jsonschema:"The source file's name with no folders, e.g. index.mjs or main.py."`
+	Runtime        string           `json:"runtime" jsonschema:"The language and version: nodejs22, nodejs24, python3.12, python3.13, python3.14, bun1.3 (TypeScript or JavaScript), go1.25, ruby3.3 or php8.4."`
+	Filename       string           `json:"filename" jsonschema:"The source file's name with no folders, e.g. index.mjs, main.py, index.ts, handler.go, handler.rb or index.php."`
 	Content        string           `json:"content" jsonschema:"The file's code, at most 256 KiB. The handler receives the request as an event (method, path, query, headers, body) and returns {status, headers, body}."`
-	Handler        string           `json:"handler,omitempty" jsonschema:"file.export for Node.js (default index.handler) or module.function for Python (default main.handler)."`
+	Handler        string           `json:"handler,omitempty" jsonschema:"file.export for Node.js, Bun and PHP (default index.handler) and Ruby (default handler.handler); module.function for Python (default main.handler); main.Name for Go (default main.Handler), an exported func(ctx context.Context, event json.RawMessage) (any, error) in package main with no func main."`
 	MemoryMiB      int              `json:"memory_mib,omitempty" jsonschema:"128 (default), 256, 512, 1024 or 2048."`
 	TimeoutSeconds int              `json:"timeout_seconds,omitempty" jsonschema:"How long one request may run, 1 to 900. Default 30."`
 	Environment    []functionEnvVar `json:"environment,omitempty" jsonschema:"Environment variables, at most 4 KiB in all. They replace the serving version's: include every variable the code needs, secrets typed again."`
 	Confirmation
 }
+
+// functionRuntimes are the runtimes a deploy may name: a language and its version.
+var functionRuntimes = []string{"nodejs22", "nodejs24", "python3.12", "python3.13", "python3.14", "bun1.3", "go1.25", "ruby3.3", "php8.4"}
 
 type activateFunctionVersionInput struct {
 	FunctionID string `json:"function_id" jsonschema:"The function's id, e.g. fn_…"`
@@ -251,11 +255,11 @@ func (in deployFunctionInput) check() error {
 	if err := checkFunctionID(in.FunctionID); err != nil {
 		return err
 	}
-	if in.Runtime != "nodejs22" && in.Runtime != "python3.13" {
-		return errorf("runtime must be nodejs22 or python3.13.")
+	if !slices.Contains(functionRuntimes, in.Runtime) {
+		return errorf("runtime must be one of %s.", strings.Join(functionRuntimes, ", "))
 	}
 	if !sourceFilename.MatchString(in.Filename) {
-		return errorf("filename must be a file name such as index.mjs or main.py, with no folders.")
+		return errorf("filename must be a file name such as index.mjs, main.py or handler.go, with no folders.")
 	}
 	if strings.TrimSpace(in.Content) == "" || len(in.Content) > 256<<10 {
 		return errorf("content must be the code, 1 byte to 256 KiB.")

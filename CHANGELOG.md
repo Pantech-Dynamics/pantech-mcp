@@ -5,6 +5,14 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 
 ## Unreleased
 
+## v0.9.0 — 2026-11-29
+
+### Changed
+
+- `deploy_function` takes every serverless runtime: `nodejs22`, `nodejs24`, `python3.12`,
+  `python3.13`, `python3.14`, `bun1.3` (TypeScript and JavaScript), `go1.25`, `ruby3.3` and
+  `php8.4`, with each language's handler form in the tool's description.
+
 ## v0.8.0 — 2026-11-29
 
 ### Added
