@@ -5,6 +5,14 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 
 ## Unreleased
 
+## v0.10.0 — 2026-11-29
+
+### Added
+
+- Serverless functions, async invoke: `invoke_function_async` (hand a function an event to run later, with
+  `max_retries` and `max_event_age_seconds`), `get_function_async_invocation` and
+  `list_function_async_invocations`.
+
 ## v0.9.0 — 2026-11-29
 
 ### Changed

@@ -15,6 +15,7 @@ var wantRisk = map[string]Risk{
 	"delete_function": Destructive, "deploy_function": Destructive, "list_function_versions": Read,
 	"activate_function_version": Destructive, "list_function_keys": Read, "revoke_function_key": Destructive,
 	"invoke_function": Write, "get_function_metrics": Read, "list_function_schedules": Read,
+	"invoke_function_async": Write, "get_function_async_invocation": Read, "list_function_async_invocations": Read,
 	"create_function_schedule": Write, "update_function_schedule": Destructive, "delete_function_schedule": Destructive,
 	"whoami": Read, "list_regions": Read, "list_plans": Read, "list_images": Read, "estimate_price": Read,
 	"get_usage": Read, "get_credit_balance": Read,

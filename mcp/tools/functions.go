@@ -183,6 +183,38 @@ type invokeFunctionInput struct {
 	Event      json.RawMessage `json:"event,omitempty" jsonschema:"The event the handler receives, any JSON value, at most 6 MiB. For an HTTP-style call: {\"method\":\"GET\",\"path\":\"/\",\"query\":{\"name\":\"Ada\"}}. Default {}."`
 }
 
+type invokeFunctionAsyncInput struct {
+	FunctionID         string          `json:"function_id" jsonschema:"The function's id, e.g. fn_…"`
+	Event              json.RawMessage `json:"event,omitempty" jsonschema:"The event the handler receives, any JSON value, at most 256 KiB. Default {}."`
+	MaxRetries         *int            `json:"max_retries,omitempty" jsonschema:"How often a failed handler is tried again, 0 to 2. Default 2."`
+	MaxEventAgeSeconds int             `json:"max_event_age_seconds,omitempty" jsonschema:"How long it may wait for a successful run, 60 to 21600 seconds. Default 21600."`
+}
+
+type functionAsyncInput struct {
+	FunctionID   string `json:"function_id" jsonschema:"The function's id, e.g. fn_…"`
+	InvocationID string `json:"invocation_id" jsonschema:"The async invocation's id, e.g. fna_…, from invoke_function_async."`
+}
+
+type listFunctionAsyncInput struct {
+	FunctionID string `json:"function_id" jsonschema:"The function's id, e.g. fn_…"`
+	Status     string `json:"status,omitempty" jsonschema:"Only queued, succeeded, failed or expired."`
+}
+
+// functionAsync is an async invocation as the tools return it.
+type functionAsync struct {
+	ID            string  `json:"id"`
+	Status        string  `json:"status"`
+	Attempts      int     `json:"attempts"`
+	MaxRetries    int     `json:"max_retries"`
+	LastOutcome   *string `json:"last_outcome"`
+	LastRequestID *string `json:"last_request_id"`
+	CreatedAt     string  `json:"created_at"`
+	NextAttemptAt *string `json:"next_attempt_at"`
+	FinishedAt    *string `json:"finished_at"`
+}
+
+var functionAsyncID = regexp.MustCompile(`^fna_[0-9a-z]{1,64}$`)
+
 type functionMetricsInput struct {
 	FunctionID string `json:"function_id" jsonschema:"The function's id, e.g. fn_…"`
 	Period     string `json:"period,omitempty" jsonschema:"1h, 6h, 24h (default), 7d or 14d."`
@@ -652,6 +684,88 @@ func init() {
 			return nil, err
 		}
 		return ok(fmt.Sprintf("Version %d ran in %.0f ms: %s (request %s).", out.Version, out.DurationMS, arg(out.Outcome), arg(out.RequestID)), out)
+	})
+
+	add(Spec{
+		Name: "invoke_function_async", Title: "Hand a function an event to run later",
+		Description: "Hand a function an event and return at once with the invocation's id; the function runs it shortly. A failed handler (error, timeout, crash) is tried again after 1 and 2 minutes (max_retries), and the invocation expires after max_event_age_seconds; a failure is sent to the organization's webhooks as function.async_invocation_failed. Each attempt is billed and runs the real code, with its real side effects. Follow it with get_function_async_invocation.",
+		Risk:        Write,
+		Routes:      []string{"POST /functions/{function_id}/async-invocations"},
+	}, func(ctx context.Context, c *Call, in invokeFunctionAsyncInput) (*Result, error) {
+		if err := checkFunctionID(in.FunctionID); err != nil {
+			return nil, err
+		}
+		event := in.Event
+		if len(event) == 0 {
+			event = json.RawMessage(`{}`)
+		}
+		if !json.Valid(event) || len(event) > 256<<10 {
+			return nil, errorf("event must be JSON of at most 256 KiB.")
+		}
+		q := url.Values{}
+		if in.MaxRetries != nil {
+			if *in.MaxRetries < 0 || *in.MaxRetries > 2 {
+				return nil, errorf("max_retries must be 0, 1 or 2.")
+			}
+			q.Set("max_retries", strconv.Itoa(*in.MaxRetries))
+		}
+		if in.MaxEventAgeSeconds != 0 {
+			if in.MaxEventAgeSeconds < 60 || in.MaxEventAgeSeconds > 21600 {
+				return nil, errorf("max_event_age_seconds must be 60 to 21600.")
+			}
+			q.Set("max_event_age_seconds", strconv.Itoa(in.MaxEventAgeSeconds))
+		}
+		var out functionAsync
+		if err := c.Client.Do(ctx, "POST", functionPath(in.FunctionID)+"/async-invocations", q, event, &out, c.writeOpts()...); err != nil {
+			return nil, err
+		}
+		return ok(fmt.Sprintf("Queued %s: the function runs it shortly.", arg(out.ID)), out)
+	})
+
+	add(Spec{
+		Name: "get_function_async_invocation", Title: "Get an async invocation",
+		Description: "Get an async invocation's status (queued, succeeded, failed, expired), how many attempts reached the handler, the last attempt's outcome and request id, and when it runs next or finished.",
+		Risk:        Read, Idempotent: true,
+		Routes: []string{"GET /functions/{function_id}/async-invocations/{invocation_id}"},
+	}, func(ctx context.Context, c *Call, in functionAsyncInput) (*Result, error) {
+		if err := checkFunctionID(in.FunctionID); err != nil {
+			return nil, err
+		}
+		if !functionAsyncID.MatchString(in.InvocationID) {
+			return nil, errorf("invocation_id must be an async invocation's id, e.g. fna_…, from invoke_function_async.")
+		}
+		var out functionAsync
+		if err := c.Client.Do(ctx, "GET", functionPath(in.FunctionID)+"/async-invocations/"+url.PathEscape(in.InvocationID), nil, nil, &out); err != nil {
+			return nil, err
+		}
+		return ok(fmt.Sprintf("%s is %s after %d attempt(s).", arg(out.ID), arg(out.Status), out.Attempts), out)
+	})
+
+	add(Spec{
+		Name: "list_function_async_invocations", Title: "List a function's async invocations",
+		Description: "List a function's async invocations, newest first: those waiting and those finished in the last 7 days, optionally only one status.",
+		Risk:        Read, Idempotent: true,
+		Routes: []string{"GET /functions/{function_id}/async-invocations"},
+	}, func(ctx context.Context, c *Call, in listFunctionAsyncInput) (*Result, error) {
+		if err := checkFunctionID(in.FunctionID); err != nil {
+			return nil, err
+		}
+		q := url.Values{"limit": {"50"}}
+		switch in.Status {
+		case "":
+		case "queued", "succeeded", "failed", "expired":
+			q.Set("status", in.Status)
+		default:
+			return nil, errorf("status must be queued, succeeded, failed or expired.")
+		}
+		var page struct {
+			Data       []functionAsync `json:"data"`
+			NextCursor *string         `json:"next_cursor"`
+		}
+		if err := c.Client.Do(ctx, "GET", functionPath(in.FunctionID)+"/async-invocations", q, nil, &page); err != nil {
+			return nil, err
+		}
+		return ok(fmt.Sprintf("%d async invocation(s).", len(page.Data)), page)
 	})
 
 	add(Spec{
