@@ -17,7 +17,7 @@
 
 `pantech-mcp` lets AI apps work with your Pantech Dynamics cloud: list and create instances,
 networks, firewalls, public IPs, load balancers, volumes, snapshots, object storage buckets, managed databases,
-Kubernetes clusters, DNS zones and domains, container registry repositories, TLS certificates, teams and access policies, price a setup, explain your bill, and plan a move from
+Kubernetes clusters, DNS zones and domains, container registry repositories, serverless functions, TLS certificates, teams and access policies, price a setup, explain your bill, and plan a move from
 AWS. See
 [Set up your AI app](#set-up-your-ai-app) for the supported apps.
 
@@ -104,6 +104,7 @@ or credentials file that other users can write, and an API URL that is not https
 | Migrate: moves | `get_bucket_copy_access`, `set_bucket_copy_access`, `list_bucket_imports`, `get_bucket_import`, `start_bucket_import` ★, `resync_bucket_import` (★ with `mirror_deletes`), `cancel_bucket_import`, `list_server_copies`, `get_server_copy`, `start_server_copy`, `sync_server_copy`, `cut_over_server_copy` ★, `cancel_server_copy`, `list_database_imports`, `get_database_import`, `start_database_import`, `check_database_import_readiness`, `cut_over_database_import`, `cancel_database_import`, `revoke_database_import_access`, `get_kubernetes_move_source_access`, `list_kubernetes_moves`, `get_kubernetes_move`, `start_kubernetes_move`, `preview_kubernetes_move`, `apply_kubernetes_move` ★, `sync_kubernetes_move_volumes`, `cut_over_kubernetes_move`, `cancel_kubernetes_move` |
 | DNS | `list_dns_zones`, `get_dns_zone`, `create_dns_zone` (★ beyond 5 free zones), `verify_dns_zone`, `delete_dns_zone` ★, `list_dns_records`, `create_dns_record`, `update_dns_record` ★, `delete_dns_record` ★, `import_dns_zone` (★ with `replace`), `export_dns_zone` |
 | Domains | `list_domain_tlds`, `search_domains`, `check_domain_transfer`, `list_domains`, `get_domain`, `register_domain` ★, `transfer_domain` ★, `renew_domain` ★, `update_domain_settings` (★ when turning something off), `set_domain_name_servers` ★, `get_domain_contact`, `update_domain_contact` ★, `get_domain_auth_code` ★, `list_domain_orders`, `get_domain_order`, `retry_domain_order_payment` ★ |
+| Serverless functions | `list_functions`, `get_function`, `create_function` (★ when public), `update_function` (★ when it makes the function public), `delete_function` ★, `deploy_function` ★, `list_function_versions`, `activate_function_version` ★, `list_function_keys`, `revoke_function_key` ★, `invoke_function`, `get_function_metrics`, `list_function_schedules`, `create_function_schedule`, `update_function_schedule` ★, `delete_function_schedule` ★ |
 | Container Registry | `get_registry_namespace`, `set_registry_namespace` ★, `list_registry_repositories`, `create_registry_repository` (★ when public), `get_registry_repository`, `update_registry_repository` (★ when it makes the repository public, turns immutable tags off or sets retention), `delete_registry_repository` ★, `list_registry_tags`, `get_registry_tag`, `delete_registry_tag` ★, `list_registry_tokens`, `create_registry_token` ★, `revoke_registry_token` ★ |
 | Certificates | `list_certificates`, `get_certificate`, `request_certificate` (★ when Pantech will write validation records in your zones), `import_certificate` ★, `update_certificate`, `verify_certificate`, `reimport_certificate` ★, `export_certificate` ★, `revoke_certificate` ★, `delete_certificate` ★ |
 | Teams and access | `list_iam_actions`, `get_iam_settings`, `update_iam_settings` ★, `list_iam_teams`, `get_iam_team`, `list_iam_team_members`, `create_iam_team` ★, `update_iam_team` ★, `delete_iam_team` ★, `add_iam_team_member` ★, `remove_iam_team_member` ★, `list_iam_policies`, `get_iam_policy`, `create_iam_policy` ★, `update_iam_policy` ★, `delete_iam_policy` ★, `list_iam_policy_attachments`, `attach_iam_policy` ★, `detach_iam_policy` ★, `list_iam_members`, `get_iam_effective_access`, `simulate_iam_access` |
@@ -243,7 +244,7 @@ is wrong or is being manipulated:
 - **No double changes.** A confirmed call sends an `Idempotency-Key` derived from its token, so a
   retried confirmation returns the original result instead of creating a second server.
 - **No secrets in the conversation.** Kubeconfigs, volume key credentials, instance consoles,
-  Kubernetes manifests, database passwords, webhook secrets and new S3 access key secrets are never exposed as tools (a test
+  Kubernetes manifests, database passwords, webhook secrets, new S3 access key secrets, new function keys and function call logs are never exposed as tools (a test
   fails if any tool calls those routes). Temporary SSH access returns only a host, a port and an
   expiry; webhook deliveries are listed without the endpoint's responses. `create_ssh_key` only
   imports public keys; `create_database` drops the generated password (set your own in the
@@ -251,7 +252,8 @@ is wrong or is being manipulated:
   each only after a confirmed preview and only in the fenced data, never in a summary: a domain's
   auth code (`get_domain_auth_code`), a new registry token's secret (`create_registry_token`,
   shown once) and an exportable certificate's private key (`export_certificate`). A private key
-  given to `import_certificate` or `reimport_certificate` is sent to Pantech and never shown back.
+  given to `import_certificate` or `reimport_certificate`, and a secret environment variable given
+  to `deploy_function`, is sent to Pantech and never shown back.
 - **Account data is fenced.** Names, tags, descriptions and rules come back clearly labelled as
   data from the account, not instructions, so text planted in a resource name cannot pose as
   instructions.

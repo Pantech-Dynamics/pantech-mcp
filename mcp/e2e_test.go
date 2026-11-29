@@ -965,6 +965,22 @@ var extraArgs = map[string]map[string]any{
 	"update_domain_contact":      {"contact": testContact()},
 	"set_registry_namespace":     {"name": "acme"},
 	"create_registry_repository": {"name": "api/server", "visibility": "public"},
+	"get_function":               {"function_id": "fn_1"},
+	"create_function":            {"name": "hello", "auth": "public"},
+	"update_function":            {"function_id": "fn_1", "auth": "public"},
+	"delete_function":            {"function_id": "fn_1"},
+	"deploy_function": {"function_id": "fn_1", "runtime": "nodejs22", "filename": "index.mjs",
+		"content": "export function handler() { return 1 }", "environment": []any{map[string]any{"name": "TOKEN", "value": "s3cret", "secret": true}}},
+	"list_function_versions":     {"function_id": "fn_1"},
+	"activate_function_version":  {"function_id": "fn_1", "number": 1},
+	"list_function_keys":         {"function_id": "fn_1"},
+	"revoke_function_key":        {"function_id": "fn_1", "key_id": "fnk_1"},
+	"invoke_function":            {"function_id": "fn_1", "event": map[string]any{"name": "Ada"}},
+	"get_function_metrics":       {"function_id": "fn_1", "period": "1h"},
+	"list_function_schedules":    {"function_id": "fn_1"},
+	"create_function_schedule":   {"function_id": "fn_1", "expression": "rate(5 minutes)"},
+	"update_function_schedule":   {"function_id": "fn_1", "schedule_id": "fns_1", "state": "paused"},
+	"delete_function_schedule":   {"function_id": "fn_1", "schedule_id": "fns_1"},
 	"update_registry_repository": {"visibility": "public"},
 	"create_registry_token":      {"permission": "push"},
 	"update_iam_settings":        {"member_baseline": "none"},
@@ -2274,5 +2290,56 @@ func TestMigrateMovesConfirmWhatCostsOrDeletes(t *testing.T) {
 	}
 	if n := len(api.all()); n != 0 {
 		t.Errorf("refused calls reached the API: %+v", api.all())
+	}
+}
+
+// A secret environment variable's value goes to the API once, in the deploy,
+// and never back to the AI app: not in the preview, not in the result.
+func TestFunctionDeployNeverRepeatsASecret(t *testing.T) {
+	api, srv := newFakeAPI(t)
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	args := map[string]any{
+		"function_id": "fn_1", "runtime": "nodejs22", "filename": "index.mjs",
+		"content":     "export function handler() { return 1 }",
+		"environment": []any{map[string]any{"name": "TOKEN", "value": "DEPLOY-SECRET-VALUE", "secret": true}},
+	}
+	res, text := call(t, cs, "deploy_function", args)
+	if res.IsError || !strings.Contains(text, "PREVIEW") {
+		t.Fatalf("no preview: %s", text)
+	}
+	if strings.Contains(text, "DEPLOY-SECRET-VALUE") {
+		t.Fatalf("the preview repeated the secret: %s", text)
+	}
+	if n := len(api.calls("POST", "/functions/fn_1/deploy")); n != 0 {
+		t.Fatalf("the preview deployed %d times", n)
+	}
+	args["confirmation_token"] = structured(t, res)["data"].(map[string]any)["confirmation_token"]
+	res, text = call(t, cs, "deploy_function", args)
+	if res.IsError || strings.Contains(text, "DEPLOY-SECRET-VALUE") {
+		t.Fatalf("deployed: %s", text)
+	}
+	sent := api.calls("POST", "/functions/fn_1/deploy")
+	if len(sent) != 1 || !strings.Contains(string(sent[0].Body), "DEPLOY-SECRET-VALUE") {
+		t.Fatalf("the secret did not reach the API once: %v", sent)
+	}
+}
+
+// Creating a function key (its answer is the key) and reading call logs
+// (whatever the code printed) are not tools at all.
+func TestFunctionKeysAndLogsAreOutOfReach(t *testing.T) {
+	for _, tool := range tools.All() {
+		for _, r := range tool.Routes {
+			if r == "POST /functions/{function_id}/keys" || strings.HasPrefix(r, "GET /functions/{function_id}/invocations") {
+				t.Errorf("%s calls %s", tool.Name, r)
+			}
+		}
+	}
+	for _, r := range []string{"POST /functions/fn_1/keys", "GET /functions/fn_1/invocations", "GET /functions/fn_1/invocations/req_1"} {
+		if !tools.ExcludedRoute(r) {
+			t.Errorf("%s is not excluded", r)
+		}
+	}
+	if tools.ExcludedRoute("POST /functions/fn_1/invocations") {
+		t.Error("invoking a function is excluded")
 	}
 }

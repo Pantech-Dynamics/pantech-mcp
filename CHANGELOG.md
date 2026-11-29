@@ -5,6 +5,22 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 
 ## Unreleased
 
+## v0.8.0 — 2026-11-29
+
+### Added
+
+- Serverless functions, 16 tools: `list_functions`, `get_function`, `create_function` (★ when
+  public), `update_function` (★ when it makes the function public), `delete_function` ★,
+  `deploy_function` ★ (one source file, with environment variables; previews the version it
+  replaces), `list_function_versions`, `activate_function_version` ★ (roll back),
+  `list_function_keys`, `revoke_function_key` ★, `invoke_function`, `get_function_metrics`,
+  `list_function_schedules`, `create_function_schedule`, `update_function_schedule` ★ and
+  `delete_function_schedule` ★.
+- A secret environment variable's value is sent to Pantech once and never repeated back, in a
+  preview, a result or a version listing.
+- Creating a function key (its answer is the key) and reading call logs (whatever the code
+  printed) are excluded: no tool calls those routes.
+
 ### Changed
 
 - `start_tools_session` starts in `auto` mode when `mode` is left out, and accepts `auto`: steps
