@@ -9,7 +9,8 @@ import (
 // console, Kubernetes manifests read or applied, which may hold Kubernetes
 // secrets (a Kubernetes move's transformed manifests too), database passwords,
 // webhook signing secrets, object storage S3 access key secrets) or act on the
-// caller's own key or money. Temporary SSH
+// caller's own key or money, a function key's secret, and function call logs,
+// which hold whatever the customer's code printed. Temporary SSH
 // access is allowed: a grant holds only a host, a port and an expiry, and the
 // user logs in with their own key. No tool may call them: TestNoExcludedRoutes
 // checks every tool's routes and the end-to-end test every request made.
@@ -27,6 +28,10 @@ var excludedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`/rotate-secret$`),
 	regexp.MustCompile(`/billing/credit/purchases`),
 	regexp.MustCompile(`/me$`), // DELETE /me revokes the caller's key; GET /me is allowed below
+	// A new function key's answer is the key itself.
+	regexp.MustCompile(`^POST /functions/[^/]+/keys$`),
+	// Call logs: whatever the code printed, secrets included. Invoking (POST) is allowed.
+	regexp.MustCompile(`^GET /functions/[^/]+/invocations`),
 }
 
 // ExcludedRoute reports whether "METHOD /path" is a route no tool may call.
