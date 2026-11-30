@@ -857,6 +857,22 @@ func TestEndToEndSecretsNeverReturned(t *testing.T) {
 	args["confirmation_token"] = structured(t, res)["data"].(map[string]any)["confirmation_token"]
 	check("create_database", args, "GENERATED-SECRET-PASSWORD")
 
+	// A secret's value is sent once and never shown in a preview or a result.
+	sargs := map[string]any{"secrets": []any{map[string]any{"name": "STRIPE_KEY", "value": "FUNCTION-SECRET-VALUE"}}}
+	res, text := call(t, cs, "set_function_secrets", sargs)
+	if raw, _ := json.Marshal(res); strings.Contains(text, "FUNCTION-SECRET-VALUE") || strings.Contains(string(raw), "FUNCTION-SECRET-VALUE") {
+		t.Error("set_function_secrets showed the value in its preview")
+	}
+	sargs["confirmation_token"] = structured(t, res)["data"].(map[string]any)["confirmation_token"]
+	check("set_function_secrets", sargs, "FUNCTION-SECRET-VALUE")
+	dargs := map[string]any{"function_id": "fn_1", "runtime": "nodejs22", "reuse_code": true,
+		"environment": []any{map[string]any{"name": "TOKEN", "value": "FUNCTION-ENV-SECRET", "secret": true}}}
+	res, _ = call(t, cs, "deploy_function", dargs)
+	if !res.IsError {
+		dargs["confirmation_token"] = structured(t, res)["data"].(map[string]any)["confirmation_token"]
+		check("deploy_function", dargs, "FUNCTION-ENV-SECRET")
+	}
+
 	if res, _ := call(t, cs, "create_ssh_key", map[string]any{"name": "k", "public_key": "-----BEGIN OPENSSH PRIVATE KEY-----"}); !res.IsError {
 		t.Error("a private key was accepted")
 	}
@@ -980,6 +996,8 @@ var extraArgs = map[string]map[string]any{
 	"get_function_async_invocation":   {"function_id": "fn_1", "invocation_id": "fna_1"},
 	"list_function_async_invocations": {"function_id": "fn_1", "status": "failed"},
 	"get_function_metrics":            {"function_id": "fn_1", "period": "1h"},
+	"set_function_secrets":            {"secrets": []any{map[string]any{"name": "STRIPE_KEY", "value": "sk_live_x"}}},
+	"delete_function_secret":          {"name": "STRIPE_KEY"},
 	"list_function_schedules":         {"function_id": "fn_1"},
 	"create_function_schedule":        {"function_id": "fn_1", "expression": "rate(5 minutes)"},
 	"update_function_schedule":        {"function_id": "fn_1", "schedule_id": "fns_1", "state": "paused"},
