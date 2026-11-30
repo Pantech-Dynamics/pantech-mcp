@@ -5,6 +5,16 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 
 ## Unreleased
 
+## v0.11.0 — 2026-11-30
+
+### Added
+
+- Function secrets: `list_function_secrets` (names and digests only), `set_function_secrets` and
+  `delete_function_secret` (both two-step). Every function of the organization gets them without a deploy; values
+  are never shown in a preview or a result.
+- `deploy_function` takes `reuse_code` to deploy the serving code again with new settings, and an environment
+  entry with `keep` keeps a secret from the serving version.
+
 ## v0.10.0 — 2026-11-29
 
 ### Added

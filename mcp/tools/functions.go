@@ -26,6 +26,7 @@ type function struct {
 	Name           string `json:"name"`
 	ZoneID         string `json:"zone_id"`
 	URL            string `json:"url"`
+	DefaultURL     string `json:"default_url,omitempty"`
 	Auth           string `json:"auth"`
 	MaxConcurrency int    `json:"max_concurrency"`
 	LatestVersion  int    `json:"latest_version"`
@@ -39,6 +40,7 @@ type functionEnvVar struct {
 	Name   string `json:"name" jsonschema:"Letters, digits and underscores, not starting with a digit or PANTECH_."`
 	Value  string `json:"value" jsonschema:"The value. For a secret it is stored encrypted and never returned."`
 	Secret bool   `json:"secret,omitempty" jsonschema:"true for API keys, passwords and tokens: stored encrypted, never shown again."`
+	Keep   bool   `json:"keep,omitempty" jsonschema:"On a deploy: keep this secret's value from the serving version instead of typing it again. Set secret true and leave value empty."`
 }
 
 type functionVersion struct {
@@ -154,12 +156,13 @@ type deleteFunctionInput struct {
 type deployFunctionInput struct {
 	FunctionID     string           `json:"function_id" jsonschema:"The function's id, e.g. fn_…"`
 	Runtime        string           `json:"runtime" jsonschema:"The language and version: nodejs22, nodejs24, python3.12, python3.13, python3.14, bun1.3 (TypeScript or JavaScript), go1.25, ruby3.3 or php8.4."`
-	Filename       string           `json:"filename" jsonschema:"The source file's name with no folders, e.g. index.mjs, main.py, index.ts, handler.go, handler.rb or index.php."`
-	Content        string           `json:"content" jsonschema:"The file's code, at most 256 KiB. The handler receives the request as an event (method, path, query, headers, body) and returns {status, headers, body}."`
+	Filename       string           `json:"filename,omitempty" jsonschema:"The source file's name with no folders, e.g. index.mjs, main.py, index.ts, handler.go, handler.rb or index.php. Required unless reuse_code."`
+	Content        string           `json:"content,omitempty" jsonschema:"The file's code, at most 256 KiB. The handler receives the request as an event (method, path, query, headers, body) and returns {status, headers, body}. Required unless reuse_code."`
+	ReuseCode      bool             `json:"reuse_code,omitempty" jsonschema:"true to deploy the serving version's code again with new settings (variables, memory, timeout, handler); leave out filename and content."`
 	Handler        string           `json:"handler,omitempty" jsonschema:"file.export for Node.js, Bun and PHP (default index.handler) and Ruby (default handler.handler); module.function for Python (default main.handler); main.Name for Go (default main.Handler), an exported func(ctx context.Context, event json.RawMessage) (any, error) in package main with no func main."`
 	MemoryMiB      int              `json:"memory_mib,omitempty" jsonschema:"128 (default), 256, 512, 1024 or 2048."`
 	TimeoutSeconds int              `json:"timeout_seconds,omitempty" jsonschema:"How long one request may run, 1 to 900. Default 30."`
-	Environment    []functionEnvVar `json:"environment,omitempty" jsonschema:"Environment variables, at most 4 KiB in all. They replace the serving version's: include every variable the code needs, secrets typed again."`
+	Environment    []functionEnvVar `json:"environment,omitempty" jsonschema:"Environment variables, at most 4 KiB in all. They replace the serving version's: include every variable the code needs; keep a secret without typing it again with keep. Secrets every function shares belong in set_function_secrets."`
 	Confirmation
 }
 
@@ -214,6 +217,55 @@ type functionAsync struct {
 }
 
 var functionAsyncID = regexp.MustCompile(`^fna_[0-9a-z]{1,64}$`)
+
+// functionSecret is a project secret: never its value.
+type functionSecret struct {
+	Name      string `json:"name"`
+	Digest    string `json:"digest"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+type functionSecretValue struct {
+	Name  string `json:"name" jsonschema:"Letters, digits and underscores, not starting with a digit or PANTECH_."`
+	Value string `json:"value" jsonschema:"The value, at most 4 KiB. Stored encrypted and never shown again."`
+}
+
+type setFunctionSecretsInput struct {
+	Secrets []functionSecretValue `json:"secrets" jsonschema:"The secrets to add or replace, 1 to 100. Secrets not named stay as they are."`
+	Confirmation
+}
+
+func (in setFunctionSecretsInput) check() error {
+	if len(in.Secrets) == 0 || len(in.Secrets) > 100 {
+		return errorf("secrets must name 1 to 100 secrets.")
+	}
+	seen, size := map[string]bool{}, 0
+	for _, s := range in.Secrets {
+		switch {
+		case !secretName.MatchString(s.Name):
+			return errorf("secret names are letters, digits and underscores, not starting with a digit.")
+		case strings.HasPrefix(strings.ToUpper(s.Name), "PANTECH_"):
+			return errorf("secret names starting PANTECH_ are the platform's own.")
+		case seen[s.Name]:
+			return errorf("secret %s is named twice.", s.Name)
+		case len(s.Value) > 4<<10:
+			return errorf("secret %s is over 4 KiB.", s.Name)
+		}
+		seen[s.Name] = true
+		size += len(s.Value)
+	}
+	if size > 32<<10 {
+		return errorf("secrets may hold at most 32 KiB in all.")
+	}
+	return nil
+}
+
+type deleteFunctionSecretInput struct {
+	Name string `json:"name" jsonschema:"The secret's name, from list_function_secrets."`
+	Confirmation
+}
+
+var secretName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 
 type functionMetricsInput struct {
 	FunctionID string `json:"function_id" jsonschema:"The function's id, e.g. fn_…"`
@@ -290,11 +342,17 @@ func (in deployFunctionInput) check() error {
 	if !slices.Contains(functionRuntimes, in.Runtime) {
 		return errorf("runtime must be one of %s.", strings.Join(functionRuntimes, ", "))
 	}
-	if !sourceFilename.MatchString(in.Filename) {
-		return errorf("filename must be a file name such as index.mjs, main.py or handler.go, with no folders.")
-	}
-	if strings.TrimSpace(in.Content) == "" || len(in.Content) > 256<<10 {
-		return errorf("content must be the code, 1 byte to 256 KiB.")
+	if in.ReuseCode {
+		if in.Filename != "" || in.Content != "" {
+			return errorf("leave out filename and content with reuse_code: the serving version's code is deployed again.")
+		}
+	} else {
+		if !sourceFilename.MatchString(in.Filename) {
+			return errorf("filename must be a file name such as index.mjs, main.py or handler.go, with no folders (or set reuse_code to change only settings).")
+		}
+		if strings.TrimSpace(in.Content) == "" || len(in.Content) > 256<<10 {
+			return errorf("content must be the code, 1 byte to 256 KiB.")
+		}
 	}
 	switch in.MemoryMiB {
 	case 0, 128, 256, 512, 1024, 2048:
@@ -313,8 +371,10 @@ func (in deployFunctionInput) check() error {
 			return errorf("environment variable names starting PANTECH_ are the platform's own.")
 		case seen[v.Name]:
 			return errorf("environment variable %s is set twice.", v.Name)
-		case v.Secret && v.Value == "":
-			return errorf("secret %s needs its value: secret values are never returned, so a deploy must send them again.", v.Name)
+		case v.Keep && (!v.Secret || v.Value != ""):
+			return errorf("to keep %s, set secret true and leave value empty: only a secret of the serving version can be kept.", v.Name)
+		case v.Secret && v.Value == "" && !v.Keep:
+			return errorf("secret %s needs its value, or keep true to keep the serving version's.", v.Name)
 		}
 		seen[v.Name] = true
 		size += len(v.Name) + len(v.Value)
@@ -326,7 +386,12 @@ func (in deployFunctionInput) check() error {
 }
 
 func (in deployFunctionInput) body() map[string]any {
-	b := map[string]any{"runtime": in.Runtime, "source": map[string]string{"filename": in.Filename, "content": in.Content}}
+	b := map[string]any{"runtime": in.Runtime}
+	if in.ReuseCode {
+		b["reuse_code"] = true
+	} else {
+		b["source"] = map[string]string{"filename": in.Filename, "content": in.Content}
+	}
 	if in.Handler != "" {
 		b["handler"] = in.Handler
 	}
@@ -514,7 +579,7 @@ func init() {
 
 	addConfirmed(Spec{
 		Name: "deploy_function", Title: "Deploy code to a function",
-		Description: "Build a new version of a function from one source file and serve it once the build succeeds. The version serving keeps serving until then, and if the build fails. Environment variables replace the serving version's; secret values are never shown again. Roll back with activate_function_version.",
+		Description: "Build a new version of a function from one source file, or from the serving version's code with new settings (reuse_code), and serve it once the build succeeds. The version serving keeps serving until then, and if the build fails. Environment variables replace the serving version's; a secret can be kept with keep, and secret values are never shown again. Roll back with activate_function_version.",
 		Risk:        Destructive, Destructive: true, Idempotent: true,
 		Routes: []string{"GET /functions/{function_id}", "POST /functions/{function_id}/deploy"},
 	}, func(ctx context.Context, c *Call, in deployFunctionInput) (*Preview, error) {
@@ -527,6 +592,10 @@ func init() {
 		}
 		action := fmt.Sprintf("Deploy %s (%s, %d bytes) to function %s (%s) as version %d. Once it builds, it serves every call to %s.",
 			in.Filename, in.Runtime, len(in.Content), f.ID, f.Name, f.LatestVersion+1, f.URL)
+		if in.ReuseCode {
+			action = fmt.Sprintf("Deploy function %s (%s) again as version %d with the serving version's code and new settings (%s). Once it builds, it serves every call to %s.",
+				f.ID, f.Name, f.LatestVersion+1, in.Runtime, f.URL)
+		}
 		warnings := []string{}
 		if f.ActiveVersion > 0 {
 			warnings = append(warnings, fmt.Sprintf("Version %d serves now; activate_function_version brings it back if the new one misbehaves.", f.ActiveVersion))
@@ -655,6 +724,94 @@ func init() {
 			return nil, err
 		}
 		return ok(fmt.Sprintf("Key %s is revoked.", arg(k.ID)), k)
+	})
+
+	add(Spec{
+		Name: "list_function_secrets", Title: "List function secrets",
+		Description: "List the organization's function secrets: environment variables every function gets, by name, with a digest of each value and when it changed. Values are never returned.",
+		Risk:        Read, Idempotent: true,
+		Routes: []string{"GET /function-secrets"},
+	}, func(ctx context.Context, c *Call, _ struct{}) (*Result, error) {
+		var out struct {
+			Data []functionSecret `json:"data"`
+		}
+		if err := c.Client.Do(ctx, "GET", "/function-secrets", nil, nil, &out); err != nil {
+			return nil, err
+		}
+		return ok(plural(len(out.Data), "secret", "secrets")+".", out.Data)
+	})
+
+	addConfirmed(Spec{
+		Name: "set_function_secrets", Title: "Set function secrets",
+		Description: "Add or replace function secrets, all or none: every function of the organization gets them as environment variables within about a minute, without a deploy, and running copies restart with the new values. A function's own variable of the same name wins. Values are stored encrypted and never shown again. At most 100 secrets, 4 KiB each and 32 KiB in all.",
+		Risk:        Destructive, Destructive: true, Idempotent: true,
+		Routes: []string{"GET /function-secrets", "PUT /function-secrets"},
+	}, func(ctx context.Context, c *Call, in setFunctionSecretsInput) (*Preview, error) {
+		if err := in.check(); err != nil {
+			return nil, err
+		}
+		var cur struct {
+			Data []functionSecret `json:"data"`
+		}
+		if err := c.Client.Do(ctx, "GET", "/function-secrets", nil, nil, &cur); err != nil {
+			return nil, err
+		}
+		have := map[string]bool{}
+		for _, s := range cur.Data {
+			have[s.Name] = true
+		}
+		var added, replaced []string
+		for _, s := range in.Secrets {
+			if have[s.Name] {
+				replaced = append(replaced, s.Name)
+			} else {
+				added = append(added, s.Name)
+			}
+		}
+		warnings := []string{"Every function gets the new values within about a minute; running copies restart."}
+		if len(replaced) > 0 {
+			warnings = append(warnings, "Replacing a secret's value cannot be undone: the old value is not kept.")
+		}
+		return &Preview{
+			Action:   fmt.Sprintf("Set %d function secret(s): %d new, %d replaced.", len(in.Secrets), len(added), len(replaced)),
+			Warnings: warnings,
+			Data:     map[string]any{"new": added, "replaced": replaced},
+		}, nil
+	}, func(ctx context.Context, c *Call, in setFunctionSecretsInput) (*Result, error) {
+		if err := in.check(); err != nil {
+			return nil, err
+		}
+		var out struct {
+			Data []functionSecret `json:"data"`
+		}
+		if err := c.Client.Do(ctx, "PUT", "/function-secrets", nil, map[string]any{"secrets": in.Secrets}, &out, c.writeOpts()...); err != nil {
+			return nil, err
+		}
+		return ok(fmt.Sprintf("Set %d secret(s); the organization has %d. Functions get them within about a minute.", len(in.Secrets), len(out.Data)), out.Data)
+	})
+
+	addConfirmed(Spec{
+		Name: "delete_function_secret", Title: "Delete a function secret",
+		Description: "Remove a function secret: every function stops getting it within about a minute. The value cannot be recovered. Needs an AI app connected with Manage and delete access.",
+		Risk:        Destructive, Destructive: true, Idempotent: true,
+		Routes: []string{"DELETE /function-secrets/{name}"},
+	}, func(ctx context.Context, c *Call, in deleteFunctionSecretInput) (*Preview, error) {
+		if !secretName.MatchString(in.Name) {
+			return nil, errorf("name must be a secret's name from list_function_secrets.")
+		}
+		return &Preview{
+			Action:   "Remove a function secret: every function stops getting it within about a minute.",
+			Warnings: []string{"The value cannot be recovered. Code that reads it will find it missing."},
+			Data:     map[string]any{"name": in.Name},
+		}, nil
+	}, func(ctx context.Context, c *Call, in deleteFunctionSecretInput) (*Result, error) {
+		if !secretName.MatchString(in.Name) {
+			return nil, errorf("name must be a secret's name from list_function_secrets.")
+		}
+		if err := c.Client.Do(ctx, "DELETE", "/function-secrets/"+url.PathEscape(in.Name), nil, nil, nil, c.writeOpts()...); err != nil {
+			return nil, err
+		}
+		return ok("The secret is removed.", map[string]any{"name": in.Name, "deleted": true})
 	})
 
 	add(Spec{
