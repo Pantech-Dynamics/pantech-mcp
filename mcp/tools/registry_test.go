@@ -35,8 +35,8 @@ var wantRisk = map[string]Risk{
 	"list_webhooks": Read, "get_operation": Read, "wait_for_operation": Read,
 
 	// v0.2.0
-	"get_usage_by_resource": Read, "list_receipts": Read,
-	"rebuild_instance": Destructive, "restore_instance_snapshot": Destructive, "get_instance_metrics": Read, "get_instance_usage": Read,
+	"get_usage_by_resource": Read, "list_receipts": Read, "export_billing_focus": Read,
+	"rebuild_instance": Destructive, "restore_instance_snapshot": Destructive, "get_instance_metrics": Read, "get_instance_usage": Read, "get_instance_access": Read,
 	"list_instance_volumes": Read, "list_instance_snapshots": Read, "create_instance_snapshot": Cost, "get_instance_order": Read,
 	"open_ssh_access": Exposure, "get_ssh_access": Read, "revoke_ssh_access": Write,
 	"delete_network": Destructive, "delete_subnet": Destructive, "delete_public_ip": Destructive, "list_port_forwarding_rules": Read,
@@ -67,6 +67,7 @@ var wantRisk = map[string]Risk{
 	"set_cloud_role": Write, "retry_cloud_connection": Write, "disconnect_cloud_account": Write,
 	"scan_cloud_account": Cost, "list_cloud_scans": Read, "get_cloud_scan": Read,
 	"plan_migration": Write, "list_migrations": Read, "get_migration": Read, "update_migration_item": Write,
+	"create_migration_proposal": Write, "list_migration_proposals": Read, "get_migration_proposal": Read, "apply_migration_proposal": Write,
 	"rename_migration": Write, "delete_migration": Destructive, "export_migration_terraform": Read,
 
 	// v0.6.0, Migrate for every supported cloud and the moves. Connecting,

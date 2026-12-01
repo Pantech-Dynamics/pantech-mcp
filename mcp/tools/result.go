@@ -69,6 +69,11 @@ var hints = map[string]string{
 	"AGENT_SESSIONS_NOT_FOR_API_KEYS": "Fix: work inside an instance through Pantech's hosted MCP server, connected as an AI app; a standard API key (the local server's) cannot for now.",
 	"AI_APPS_DISABLED":                "Fix: an owner of the organization can turn AI app access back on in the console under Organization › AI apps.",
 	"INSUFFICIENT_SCOPE":              "Fix: reconnect this AI app with a higher access level (Manage, or Manage and delete for deletions), or do this in the console.",
+	"MIGRATE_PLANNER_UNAVAILABLE":     "The AI planner is not available right now: plan by hand with get_migration and update_migration_item, or try again later.",
+	"MIGRATION_PROPOSAL_HELD":         "This plan needs a review by Pantech before a proposal can be applied; the plan's creator is emailed the decision. get_migration shows its review status.",
+	"MIGRATION_PROPOSAL_STALE":        "The plan changed since this proposal was made: ask for a new one with create_migration_proposal.",
+	"MIGRATION_REVIEW_REJECTED":       "Pantech did not approve moves from this plan, so nothing can be moved from it. The user can contact Pantech support; do not retry.",
+	"MIGRATION_REVIEW_REQUIRED":       "Pantech is reviewing this plan before anything moves from it; the plan's creator is emailed when it is approved. Do not retry until get_migration shows review_status approved.",
 	"UNAUTHENTICATED":                 "Fix: reconnect this AI app to Pantech (its access has expired or was revoked), or for a local server run `pantech auth login`.",
 }
 
