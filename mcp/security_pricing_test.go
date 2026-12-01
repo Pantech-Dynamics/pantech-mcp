@@ -148,7 +148,7 @@ func TestMigrationReviewAndPlannerErrorsSayWhatToDo(t *testing.T) {
 	}
 }
 
-func TestGetMigrationSaysTheReviewAndListPrice(t *testing.T) {
+func TestGetMigrationSaysTheReviewAndTheTwoFigures(t *testing.T) {
 	plan := `{"id":"mig_1","name":"Move","region":"ng-lagos-1","stage":"planning","summary":{"planned":2,"excluded":0,"unsupported":0,"by_kind":{"instance":2}},
 "estimate":{"currency":"USD","pantech_priced":true,"pantech_monthly_minor":45000,"covers":["servers"],"not_covered":[],"source_known":false,"source_monthly_minor":null,"source_currency":null,"source_months":0,"source_scope":"whole_account","source_list_priced":true,"source_list_monthly_minor":30368,"source_list_servers":2,"source_list_unpriced":0},
 "items":[],"risk_level":"high","risk_reasons":[{"code":"gpu_instances","message":"The plan includes GPU or accelerator servers.","count":2}],"review_status":"pending"}`
@@ -159,10 +159,15 @@ func TestGetMigrationSaysTheReviewAndListPrice(t *testing.T) {
 		t.Fatal(text)
 	}
 	summary := structured(t, res)["summary"].(string)
-	for _, want := range []string{"Risk level high", "MIGRATION_REVIEW_REQUIRED", "emailed", "public on-demand list prices, the 2 planned servers cost USD 303.68 a month"} {
+	for _, want := range []string{"Risk level high", "MIGRATION_REVIEW_REQUIRED", "emailed",
+		"now on the current cloud, USD 303.68 a month (730 hours), what the 2 planned servers cost there at that cloud's public on-demand prices",
+		"the same size on Pantech, USD 450.00 a month", "do not subtract them"} {
 		if !strings.Contains(summary, want) {
 			t.Errorf("summary lacks %q: %s", want, summary)
 		}
+	}
+	if !strings.Contains(text, `"source_list_monthly_minor":30368`) || !strings.Contains(text, `"pantech_monthly_minor":45000`) {
+		t.Errorf("the raw estimate fields are not in the data:\n%s", text)
 	}
 	if !strings.Contains(text, `"review_status":"pending"`) || !strings.Contains(text, "gpu_instances") {
 		t.Errorf("the review fields are not in the data:\n%s", text)
@@ -242,5 +247,28 @@ func TestGetInstanceAccess(t *testing.T) {
 	}
 	if res, text := call(t, cs, "get_instance_access", map[string]any{"instance_id": "vm_2"}); res.IsError || !strings.Contains(text, "not collected") {
 		t.Errorf("vm_2: %s", text)
+	}
+}
+
+func TestGetMigrationPrefersTheBillAndShowsNoSaving(t *testing.T) {
+	plan := `{"id":"mig_1","name":"Move","region":"ng-lagos-1","stage":"planning","summary":{"planned":2,"excluded":0,"unsupported":0,"by_kind":{"instance":2}},
+"estimate":{"currency":"USD","pantech_priced":true,"pantech_monthly_minor":45000,"covers":["servers","volumes"],"not_covered":["databases"],"source_known":true,"source_monthly_minor":123456,"source_currency":"USD","source_months":3,"source_scope":"whole_account","source_list_priced":true,"source_list_monthly_minor":30368,"source_list_servers":2,"source_list_unpriced":0},
+"items":[],"risk_level":"safe","risk_reasons":[],"review_status":"not_required"}`
+	_, srv := newRouteAPI(t, map[string][]routeReply{"GET /migrations/mig_1": {{200, plan}}})
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	res, text := call(t, cs, "get_migration", map[string]any{"migration_id": "mig_1"})
+	if res.IsError {
+		t.Fatal(text)
+	}
+	summary := structured(t, res)["summary"].(string)
+	for _, want := range []string{"now on the current cloud, USD 1,234.56 a month, the account's whole bill averaged over 3 months", "the same size on Pantech, USD 450.00 a month (covers servers, volumes; not included: databases)"} {
+		if !strings.Contains(summary, want) {
+			t.Errorf("summary lacks %q: %s", want, summary)
+		}
+	}
+	for _, unwanted := range []string{"303.68", "784.56", "saving of", "less a month", "cheaper"} {
+		if strings.Contains(summary, unwanted) {
+			t.Errorf("summary has %q: %s", unwanted, summary)
+		}
 	}
 }

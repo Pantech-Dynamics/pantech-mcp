@@ -152,7 +152,8 @@ type migrationEstimate struct {
 	SourceMonths        int      `json:"source_months"`
 	SourceScope         string   `json:"source_scope"`
 	// The planned servers' source machines at their provider's public
-	// on-demand list price, USD cents a month; null unless source_list_priced.
+	// on-demand price, USD cents a month; null unless source_list_priced. The
+	// estimate's figure for the current cloud when its bill cannot be read.
 	SourceListPriced       bool   `json:"source_list_priced"`
 	SourceListMonthlyMinor *int64 `json:"source_list_monthly_minor"`
 	SourceListServers      int    `json:"source_list_servers"`
@@ -422,8 +423,8 @@ func reviewText(m *migration) string {
 	return level
 }
 
-// migrationText describes a plan: its items, what is flagged and the price
-// comparison.
+// migrationText describes a plan: its items, what is flagged and the cost
+// estimate's two figures (now on the current cloud, the same size on Pantech).
 func migrationText(m *migration) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Migration plan %s (to region %s): %d planned, %d excluded, %d unsupported.",
@@ -441,24 +442,28 @@ func migrationText(m *migration) string {
 		}
 	}
 	if e := m.Estimate; e != nil && currencyCode.MatchString(e.Currency) {
+		b.WriteString(" Cost estimate, two figures to present as they are (do not subtract them, call the gap a saving, or compare with any other cloud):")
+		switch {
+		case e.SourceKnown && e.SourceMonthlyMinor != nil && e.SourceCurrency != nil && currencyCode.MatchString(*e.SourceCurrency):
+			fmt.Fprintf(&b, " now on the current cloud, %s a month, the account's whole bill averaged over %s (every service, not only what is planned);",
+				money(*e.SourceMonthlyMinor, *e.SourceCurrency), plural(e.SourceMonths, "month", "months"))
+		case e.SourceListPriced && e.SourceListMonthlyMinor != nil:
+			fmt.Fprintf(&b, " now on the current cloud, %s a month (730 hours), what the %s cost there at that cloud's public on-demand prices, because the bill could not be read;",
+				money(*e.SourceListMonthlyMinor, "USD"), plural(e.SourceListServers, "planned server", "planned servers"))
+		case e.SourceListUnpriced > 0:
+			fmt.Fprintf(&b, " now on the current cloud, unknown: the bill could not be read and %s of %d planned have no public price;",
+				plural(e.SourceListUnpriced, "server", "servers"), e.SourceListServers)
+		default:
+			b.WriteString(" now on the current cloud, unknown: the bill could not be read;")
+		}
 		if e.PantechPriced && e.PantechMonthlyMinor != nil {
-			fmt.Fprintf(&b, " Pantech's monthly price for the plan: %s (covers %s", money(*e.PantechMonthlyMinor, e.Currency), words(e.Covers))
+			fmt.Fprintf(&b, " the same size on Pantech, %s a month (covers %s", money(*e.PantechMonthlyMinor, e.Currency), words(e.Covers))
 			if len(e.NotCovered) > 0 {
 				fmt.Fprintf(&b, "; not included: %s", words(e.NotCovered))
 			}
 			b.WriteString(").")
 		} else {
-			b.WriteString(" Part of the plan could not be priced, so there is no Pantech total.")
-		}
-		if e.SourceKnown && e.SourceMonthlyMinor != nil && e.SourceCurrency != nil && currencyCode.MatchString(*e.SourceCurrency) {
-			fmt.Fprintf(&b, " The source account's whole bill averaged %s a month over %s (every service, not only what is planned).",
-				money(*e.SourceMonthlyMinor, *e.SourceCurrency), plural(e.SourceMonths, "month", "months"))
-		}
-		if e.SourceListPriced && e.SourceListMonthlyMinor != nil {
-			fmt.Fprintf(&b, " At the source's public on-demand list prices, the %s cost %s a month (730 hours).",
-				plural(e.SourceListServers, "planned server", "planned servers"), money(*e.SourceListMonthlyMinor, "USD"))
-		} else if e.SourceListUnpriced > 0 {
-			fmt.Fprintf(&b, " %s of %d planned have no public list price, so there is no list-price total.", plural(e.SourceListUnpriced, "server", "servers"), e.SourceListServers)
+			b.WriteString(" the same size on Pantech, unknown: part of the plan could not be priced.")
 		}
 		b.WriteString(" " + exactAmounts)
 	}
@@ -666,7 +671,7 @@ func init() {
 
 	add(Spec{
 		Name: "plan_migration", Title: "Plan a migration from a scan",
-		Description: "Build a migration plan from a scan that succeeded: each server, disk, network, firewall group, database, bucket, Kubernetes cluster, key and person mapped to its Pantech equivalent and sized against today's plans, with anything that cannot move yet flagged and explained (a Windows server is planned on Windows Server where the organization has it, else flagged windows_on_request), and Pantech's monthly price next to the source bill. Nothing is created or billed: the plan is to review, edit (update_migration_item), export (export_migration_terraform) or move item by item. At most 25 plans.",
+		Description: "Build a migration plan from a scan that succeeded: each server, disk, network, firewall group, database, bucket, Kubernetes cluster, key and person mapped to its Pantech equivalent and sized against today's plans, with anything that cannot move yet flagged and explained (a Windows server is planned on Windows Server where the organization has it, else flagged windows_on_request), and a cost estimate of two figures: what the user spends now on their current cloud and what the same size costs on Pantech. Nothing is created or billed: the plan is to review, edit (update_migration_item), export (export_migration_terraform) or move item by item. At most 25 plans.",
 		Risk:        Write,
 		Routes:      []string{"POST /migrations"},
 	}, func(ctx context.Context, c *Call, in planMigrationInput) (*Result, error) {
@@ -701,7 +706,7 @@ func init() {
 
 	add(Spec{
 		Name: "get_migration", Title: "Get a migration plan",
-		Description: "Get a migration plan with every item (its source, its Pantech target, and flags whose messages explain what cannot move or needs a decision), its risk level and review status (a plan with risk level review or high waits for Pantech's review before anything moves from it), and a price comparison computed now: Pantech's monthly price for the plan next to the source account's average monthly bill and the planned servers at the source's public on-demand list prices. " + exactAmounts,
+		Description: "Get a migration plan with every item (its source, its Pantech target, and flags whose messages explain what cannot move or needs a decision), its risk level and review status (a plan with risk level review or high waits for Pantech's review before anything moves from it), and a cost estimate computed now, as two figures: what the user spends now on their current cloud (the account's average monthly bill when Pantech can read it, otherwise the planned servers at that cloud's public on-demand prices) and what the same size costs on Pantech. Present the two figures as they are, with no savings or difference between them and no other cloud's prices. " + exactAmounts,
 		Risk:        Read, Idempotent: true,
 		Routes: []string{"GET /migrations/{migration_id}"},
 	}, func(ctx context.Context, c *Call, in migrationInput) (*Result, error) {

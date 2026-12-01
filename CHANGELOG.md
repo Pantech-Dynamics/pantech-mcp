@@ -21,8 +21,11 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 ### Changed
 
 - `get_migration` and `list_migrations` return the plan's risk level, risk reasons and review status, and
-  `get_migration` says when Pantech is reviewing the plan before moves start; its estimate adds the planned
-  servers at the source's public on-demand list prices.
+  `get_migration` says when Pantech is reviewing the plan before moves start.
+- `get_migration` and `plan_migration` present the estimate as two figures: what the user spends now on their
+  current cloud (the bill when Pantech can read it, otherwise the planned servers at that cloud's public on-demand
+  prices) and what the same size costs on Pantech, with no savings, difference or other clouds. The raw estimate
+  fields, `source_list_*` included, are unchanged in the data.
 - `get_cloud_scan` returns the source cloud's own security findings, and with `include_inventory` each server's
   CPU, network and disk use over the last 14 days.
 - Errors for a plan under review (`MIGRATION_REVIEW_REQUIRED`), not approved (`MIGRATION_REVIEW_REJECTED`), a held

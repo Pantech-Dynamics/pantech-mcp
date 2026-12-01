@@ -162,8 +162,10 @@ clouds Pantech still scans the cloud itself, and the agent needs no provider tok
 The setups are also saved by `pantech migrate connect` in the CLI and returned by the API on the
 connection; Migrate is not in the Pantech console yet. A scan of an AWS account costs USD 0.01 on
 your AWS bill for reading spend, so scans are two-step. A plan maps what the scan found to Pantech,
-flags what cannot move yet and compares Pantech's monthly price with your current bill; nothing is
-created by a plan. Export it with `export_migration_terraform`, or move it item by item: people
+flags what cannot move yet and estimates two figures: what you spend now on your current cloud (your
+bill when Pantech can read it, otherwise the same servers at that cloud's public on-demand prices)
+and what the same size costs on Pantech, with no savings line; nothing is created by a plan. Export
+it with `export_migration_terraform`, or move it item by item: people
 (`invite_migration_people`), buckets (`set_bucket_copy_access`, then `start_bucket_import`),
 servers (`start_server_copy`, `sync_server_copy`, then `cut_over_server_copy`, which creates the
 billed instance), databases (`start_database_import`, through the agent, whose database logins
