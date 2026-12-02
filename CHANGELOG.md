@@ -5,6 +5,32 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 
 ## Unreleased
 
+## v0.12.0 — 2026-12-01
+
+### Added
+
+- AI migration proposals: `create_migration_proposal` (asks Pantech's migration planner which items of a plan to
+  move, onto which plans, in which waves, and which to leave behind, and waits for it), `list_migration_proposals`,
+  `get_migration_proposal` and `apply_migration_proposal` (writes a proposal's choices to the plan; nothing is
+  created). The planner's text is returned only as fenced data.
+- `export_billing_focus`: a month's billed charges as FinOps FOCUS 1.2 rows, with exact BilledCost totals per
+  currency (up to 1,000 rows; the CLI's `pantech billing focus` gives the whole month as a file).
+- `get_instance_access`: the addresses that connected to an instance's SSH and RDP ports over the last seven days,
+  with counts, country and network.
+
+### Changed
+
+- `get_migration` and `list_migrations` return the plan's risk level, risk reasons and review status, and
+  `get_migration` says when Pantech is reviewing the plan before moves start.
+- `get_migration` and `plan_migration` present the estimate as two figures: what the user spends now on their
+  current cloud (the bill when Pantech can read it, otherwise the planned servers at that cloud's public on-demand
+  prices) and what the same size costs on Pantech, with no savings, difference or other clouds. The raw estimate
+  fields, `source_list_*` included, are unchanged in the data.
+- `get_cloud_scan` returns the source cloud's own security findings, and with `include_inventory` each server's
+  CPU, network and disk use over the last 14 days.
+- Errors for a plan under review (`MIGRATION_REVIEW_REQUIRED`), not approved (`MIGRATION_REVIEW_REJECTED`), a held
+  or stale proposal and an unavailable planner say what to do next.
+
 ## v0.11.0 — 2026-11-30
 
 ### Added
