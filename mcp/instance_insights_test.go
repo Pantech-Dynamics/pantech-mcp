@@ -16,6 +16,8 @@ func TestGetInstanceSizing(t *testing.T) {
 "verdict":"too_small","reason":"Memory is nearly full.","suggestion":{"plan":{"id":"plan_5","name":"Scale"},"monthly_price":{"amount_minor":6800000,"currency":"NGN"},"monthly_difference":{"amount_minor":3400000,"currency":"NGN"},"how":"resize"},"source":"measured_by_platform"`)}},
 		"GET /instances/vm_full/sizing": {{200, sizing(`"month_to_date":null,"usage":{"window_days":7,"cpu_avg_percent":91,"cpu_p95_percent":99,"memory_avg_percent":null,"memory_p95_percent":null,"disk_used_percent":null},
 "verdict":"too_small","reason":"CPU is full.","suggestion":null,"source":"measured_by_platform"`)}},
+		"GET /instances/vm_nomem/sizing": {{200, sizing(`"month_to_date":null,"usage":{"window_days":7,"cpu_avg_percent":12,"cpu_p95_percent":30,"memory_avg_percent":null,"memory_p95_percent":null,"disk_used_percent":null},
+"verdict":"not_enough_data","reason":"Memory is not measured yet.","suggestion":null,"source":"measured_by_platform"`)}},
 		"GET /instances/vm_new/sizing": {{200, sizing(`"month_to_date":null,"usage":{"window_days":0,"cpu_avg_percent":null,"cpu_p95_percent":null,"memory_avg_percent":null,"memory_p95_percent":null,"disk_used_percent":null},
 "verdict":"not_enough_data","reason":"Less than a day.","suggestion":null,"source":"measured_by_platform"`)}},
 		"GET /instances/vm_403/sizing": {{403, `{"status":403,"code":"FORBIDDEN","title":"Forbidden","detail":"Your role does not allow instances:Read."}`}},
@@ -27,6 +29,7 @@ func TestGetInstanceSizing(t *testing.T) {
 			"costs NGN 17,000.00 a month before VAT, NGN 17,000.00 less", "create a new instance on that plan"},
 		"vm_small": {"costs NGN 34,000.00 a month before VAT. Its plan is too small", "NGN 68,000.00 a month before VAT, NGN 34,000.00 more", "resize_instance"},
 		"vm_full":  {"too small", "CPU 99%.", "no bigger plan to suggest", "get_instance_activity"},
+		"vm_nomem": {"cannot be said right now; the reason is in the data", "over 7 days: CPU 30%."},
 		"vm_new":   {"not been measured for long enough"},
 	} {
 		res, text := call(t, cs, "get_instance_sizing", map[string]any{"instance_id": id})

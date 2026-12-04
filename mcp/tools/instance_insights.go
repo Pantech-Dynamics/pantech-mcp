@@ -63,7 +63,7 @@ func init() {
 	add(Spec{
 		Name: "get_instance_sizing", Title: "Get an instance's cost and size advice",
 		Description: "What one instance costs and whether its plan is the right size. Use it for \"how much does this server cost\", \"is it too big or too small\", \"can I save money on it\" and \"do I need a bigger plan\". " +
-			"Returns the plan's price for a full month and the cost so far this billing period (both before VAT; null when not known), the CPU, memory and disk the instance used (over at most 7 days, average and 95th percentile, as percent of the plan), and a verdict: right_size, too_small, too_big or not_enough_data (measured for less than a day: say so and do not guess). " +
+			"Returns the plan's price for a full month and the cost so far this billing period (both before VAT; null when not known), the CPU, memory and disk the instance used (over at most 7 days, average and 95th percentile, as percent of the plan), and a verdict: right_size, too_small, too_big or not_enough_data (it cannot be judged: less than a day of measurements, memory not measured inside the instance, or no prices to compare right now; give the user the reason in the data and do not guess). " +
 			"suggestion is null when no other plan fits better or none is bigger; otherwise it is a better-fitting Pantech plan in the same zone with its price, the monthly difference (negative is a saving) and how to get there: resize (resize_instance) or new_instance (an instance's disk cannot shrink, so a smaller plan means creating a new instance and moving to it). " +
 			"It changes nothing, and only the user decides whether to follow the advice. For every instance's price at once use list_instances and list_plans; for what is busy right now use get_instance_activity. " + exactAmounts,
 		Risk: Read, Idempotent: true,
@@ -119,11 +119,15 @@ func sizingSummary(id string, s *instanceSizing) string {
 	case "too_big":
 		b.WriteString("Its plan is bigger than it needs.")
 	case "not_enough_data":
-		b.WriteString("It has not been measured for long enough to say whether its plan fits: ask again after it has run for a day.")
+		if s.Usage.WindowDays < 1 {
+			b.WriteString("It has not been measured for long enough to say whether its plan fits: ask again after it has run for a day.")
+		} else {
+			b.WriteString("Whether its plan fits cannot be said right now; the reason is in the data.")
+		}
 	default:
 		b.WriteString("See verdict and reason in the data.")
 	}
-	if u := s.Usage; s.Verdict != "not_enough_data" {
+	if u := s.Usage; u.WindowDays > 0 {
 		var parts []string
 		if u.CPUP95Percent != nil {
 			parts = append(parts, "CPU "+percentText(*u.CPUP95Percent))
