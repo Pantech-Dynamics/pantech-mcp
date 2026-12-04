@@ -5,6 +5,20 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 
 ## Unreleased
 
+## v0.13.0 — 2026-12-04
+
+### Added
+
+- `get_instance_sizing`: what an instance costs a month and so far this billing period, how much of its plan it uses, whether
+  the plan is the right size, and a better-fitting plan with its price and how to get there. For questions like "how
+  much does this server cost" and "is it too big".
+- `get_instance_activity`: what uses an instance right now: CPU, memory, disk, network and the busiest programs by
+  name. For "why is my server slow". Program names are returned only as fenced data.
+
+### Changed
+
+- The `explain_my_bill` prompt checks each instance's size before it suggests savings.
+
 ## v0.12.0 — 2026-12-01
 
 ### Added

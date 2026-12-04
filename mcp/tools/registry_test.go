@@ -36,7 +36,7 @@ var wantRisk = map[string]Risk{
 
 	// v0.2.0
 	"get_usage_by_resource": Read, "list_receipts": Read, "export_billing_focus": Read,
-	"rebuild_instance": Destructive, "restore_instance_snapshot": Destructive, "get_instance_metrics": Read, "get_instance_usage": Read, "get_instance_access": Read,
+	"rebuild_instance": Destructive, "restore_instance_snapshot": Destructive, "get_instance_metrics": Read, "get_instance_usage": Read, "get_instance_access": Read, "get_instance_sizing": Read, "get_instance_activity": Read,
 	"list_instance_volumes": Read, "list_instance_snapshots": Read, "create_instance_snapshot": Cost, "get_instance_order": Read,
 	"open_ssh_access": Exposure, "get_ssh_access": Read, "revoke_ssh_access": Write,
 	"delete_network": Destructive, "delete_subnet": Destructive, "delete_public_ip": Destructive, "list_port_forwarding_rules": Read,
