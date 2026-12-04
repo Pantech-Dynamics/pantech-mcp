@@ -50,7 +50,8 @@ Never confirm a two-step tool without my explicit agreement.`)
 1. Call get_credit_balance and get_usage.
 2. List what is running and billed: list_instances, list_volumes, list_snapshots, list_public_ips, list_databases, list_kubernetes_clusters.
 3. Summarise in plain language: available credit, the estimated next invoice and its date, and which resources cost the most.
-4. Suggest savings (stopped instances still pay for storage, unattached volumes, old snapshots, unused public IPs), but change nothing: just list the steps.`
+4. Call get_instance_sizing for each instance, the most expensive first: it says what the instance costs and whether a smaller plan would do.
+5. Suggest savings (instances on a plan bigger than they need, stopped instances still pay for storage, unattached volumes, old snapshots, unused public IPs), but change nothing: just list the steps.`
 		},
 	},
 	{

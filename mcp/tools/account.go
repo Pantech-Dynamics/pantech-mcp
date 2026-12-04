@@ -78,11 +78,12 @@ func init() {
 
 	add(Spec{
 		Name: "list_images", Title: "List images",
-		Description: "List the operating system images an instance can be created from. An image's slug is the image_slug for create_instance.",
-		Risk:        Read, Idempotent: true,
+		Description: "List the operating system images an instance can be created from. An image's slug is the image_slug for create_instance. " +
+			"agent_zones are the zones where an instance from it can have the Pantech agent (agent in create_instance), and dynamic_ip_zones those where it can have a dynamic IP, which the user turns on in the console or with the CLI when creating it; an image can have the first and not the second. Compare them with the zones in list_regions.",
+		Risk: Read, Idempotent: true,
 		Routes: []string{"GET /images"},
 	}, func(ctx context.Context, c *Call, _ noInput) (*Result, error) {
-		images, err := c.Client.Catalog.ListImages(ctx)
+		images, err := c.listImages(ctx)
 		if err != nil {
 			return nil, err
 		}

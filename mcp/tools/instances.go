@@ -37,7 +37,7 @@ type createInstanceInput struct {
 	SecurityGroupID string            `json:"security_group_id,omitempty" jsonschema:"Standard instances only: one of your security groups."`
 	Encrypted       bool              `json:"encrypted,omitempty" jsonschema:"Encrypt the disk."`
 	Tags            map[string]string `json:"tags,omitempty" jsonschema:"Your own labels."`
-	Agent           bool              `json:"agent,omitempty" jsonschema:"Install the Pantech agent at first boot, so start_tools_session can work in the instance with no login to it. Set at creation only."`
+	Agent           bool              `json:"agent,omitempty" jsonschema:"Install the Pantech agent at first boot, so start_tools_session can work in the instance with no login to it. Needs an image with agent_zones in list_images."`
 	Confirmation
 }
 

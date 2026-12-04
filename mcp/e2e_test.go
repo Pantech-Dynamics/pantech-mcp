@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -140,7 +141,7 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "GET" && strings.HasSuffix(path, "/agent") && f.agentHost != "":
 		reply(200, f.agentHost)
 	case r.Method == "GET" && path == "/images":
-		reply(200, `{"data":[{"slug":"ubuntu-24-04","os_family":"linux"},{"slug":"windows-server-2025","os_family":"windows","min_vcpu":2,"min_memory_mb":4096}],"next_cursor":null}`)
+		reply(200, `{"data":[{"slug":"ubuntu-24-04","os_family":"linux","zones":["af-abj-1"],"agent_supported":true,"agent_zones":["af-abj-1"],"dynamic_ip_zones":["af-abj-1"]},{"slug":"debian-11","os_family":"linux","zones":["af-abj-1"],"agent_supported":false,"agent_zones":[],"dynamic_ip_zones":[]},{"slug":"windows-server-2025","os_family":"windows","min_vcpu":2,"min_memory_mb":4096}],"next_cursor":null}`)
 	case r.Method == "GET" && path == "/instances/vm_win":
 		reply(200, `{"id":"vm_win","name":"win","os_family":"windows","observed_state":"running","desired_state":"running","public_ipv4":"102.0.0.9"}`)
 	case r.Method == "GET" && path == "/instances":
@@ -1460,6 +1461,50 @@ func TestCreateInstanceWithTheAgent(t *testing.T) {
 		if len(posts) != 1 || strings.Contains(posts[0].Body, `"agent_enabled":true`) != agent || !strings.Contains(posts[0].Body, `"name":"lab"`) {
 			t.Errorf("agent=%v sent %+v", agent, posts)
 		}
+	}
+}
+
+// An image the agent does not run on is refused before the agent is ordered
+// with it, and ordered as before without it.
+func TestCreateInstanceWithTheAgentOnAnImageWithoutIt(t *testing.T) {
+	api, srv := newFakeAPI(t)
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	args := map[string]any{"name": "lab", "plan_slug": "s-1", "image_slug": "debian-11", "ssh_key_id": "sshk_1", "agent": true}
+	if res, text := call(t, cs, "create_instance", args); !res.IsError || !strings.Contains(text, "agent_zones") {
+		t.Errorf("agent on debian-11: %s", text)
+	}
+	args["agent"] = false
+	if res, text := call(t, cs, "create_instance", args); res.IsError {
+		t.Errorf("debian-11 without the agent: %s", text)
+	}
+	if n := len(api.calls("POST", "/instances")); n != 0 {
+		t.Fatalf("%d orders without a confirmation", n)
+	}
+}
+
+// list_images says where the agent runs and where a dynamic IP can be chosen:
+// an image can have the first and not the second. An older API sends less.
+func TestListImagesSaysWhereTheAgentAndDynamicIPAre(t *testing.T) {
+	_, srv := newRouteAPI(t, map[string][]routeReply{"GET /images": {{200, `{"data":[
+{"id":"img_1","slug":"ubuntu-24-04","name":"Ubuntu","version":"24.04","os_family":"linux","zones":["af-abj-1"],"agent_supported":true,"agent_zones":["af-abj-1"],"dynamic_ip_zones":["af-abj-1"]},
+{"id":"img_2","slug":"rocky-8","name":"Rocky Linux","version":"8","os_family":"linux","zones":["af-abj-1"],"agent_supported":true,"agent_zones":["af-abj-1"],"dynamic_ip_zones":[]},
+{"id":"img_3","slug":"old-agent","zones":["af-abj-1"],"agent_supported":true},
+{"id":"img_4","slug":"old-none","zones":["af-abj-1"]}],"next_cursor":null}`}}})
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	res, text := call(t, cs, "list_images", map[string]any{})
+	if res.IsError {
+		t.Fatal(text)
+	}
+	got := map[string]string{}
+	for _, v := range structured(t, res)["data"].([]any) {
+		img := v.(map[string]any)
+		got[img["slug"].(string)] = fmt.Sprint(img["agent_zones"], img["dynamic_ip_zones"])
+	}
+	want := map[string]string{
+		"ubuntu-24-04": "[af-abj-1] [af-abj-1]", "rocky-8": "[af-abj-1] []", "old-agent": "[af-abj-1] [af-abj-1]", "old-none": "[] []",
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 

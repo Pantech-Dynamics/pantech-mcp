@@ -17,45 +17,90 @@ import (
 
 const rdpPort = 3389
 
-// imageFamily is the part of an image the SDK does not carry yet.
-type imageFamily struct {
-	Slug     string `json:"slug"`
-	OSFamily string `json:"os_family"`
+// catalogImage is an image with the parts the SDK does not carry yet: how it
+// signs in, the smallest plan it takes, and where an instance from it can have
+// the Pantech agent and a dynamic IP.
+type catalogImage struct {
+	ID                 string   `json:"id"`
+	Slug               string   `json:"slug"`
+	Name               string   `json:"name"`
+	Version            string   `json:"version"`
+	Zones              []string `json:"zones"`
+	Encrypted          bool     `json:"encrypted"`
+	EncryptedVariantOf *string  `json:"encrypted_variant_of"`
+	OSFamily           string   `json:"os_family"`
+	MinVCPU            int      `json:"min_vcpu"`
+	MinMemoryMB        int      `json:"min_memory_mb"`
+	AgentSupported     bool     `json:"agent_supported"`
+	AgentZones         []string `json:"agent_zones"`
+	DynamicIPZones     []string `json:"dynamic_ip_zones"`
 }
 
-func (i *imageFamily) windows() bool { return i != nil && i.OSFamily == "windows" }
+func (i *catalogImage) windows() bool { return i != nil && i.OSFamily == "windows" }
 
-// findImage looks an image up by slug; nil when the catalogue does not list it.
-func (c *Call) findImage(ctx context.Context, slug string) (*imageFamily, error) {
+// listImages reads the whole catalogue of images.
+func (c *Call) listImages(ctx context.Context) ([]catalogImage, error) {
+	images := []catalogImage{}
 	cursor := ""
 	for range 20 {
 		q := url.Values{"limit": {"100"}}
 		if cursor != "" {
 			q.Set("cursor", cursor)
 		}
-		var page pantech.Page[imageFamily]
+		var page pantech.Page[catalogImage]
 		if err := c.Client.Do(ctx, "GET", "/images", q, nil, &page); err != nil {
 			return nil, err
 		}
-		for i := range page.Data {
-			if page.Data[i].Slug == slug {
-				return &page.Data[i], nil
-			}
-		}
+		images = append(images, page.Data...)
 		if !page.HasMore() {
-			return nil, nil
+			break
 		}
 		cursor = *page.NextCursor
+	}
+	for i := range images {
+		images[i].fillZones()
+	}
+	return images, nil
+}
+
+// fillZones gives the zone lists an older API leaves out: it sends only
+// agent_supported, for every zone the image runs in, and a dynamic IP was
+// possible wherever the agent was.
+func (i *catalogImage) fillZones() {
+	if i.AgentZones == nil {
+		i.AgentZones = []string{}
+		if i.AgentSupported {
+			i.AgentZones = append(i.AgentZones, i.Zones...)
+		}
+	}
+	if i.DynamicIPZones == nil {
+		i.DynamicIPZones = i.AgentZones
+	}
+}
+
+// findImage looks an image up by slug; nil when the catalogue does not list it.
+func (c *Call) findImage(ctx context.Context, slug string) (*catalogImage, error) {
+	images, err := c.listImages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range images {
+		if images[i].Slug == slug {
+			return &images[i], nil
+		}
 	}
 	return nil, nil
 }
 
 // checkImageAccess applies an image's sign-in rules to a create: a Windows
 // image is created in the console, where the user types its password; any
-// other image needs a key.
-func checkImageAccess(img *imageFamily, in createInstanceInput) error {
+// other image needs a key. With the agent, the image must be one it runs on.
+func checkImageAccess(img *catalogImage, in createInstanceInput) error {
 	if img.windows() {
 		return errorf("Image %s is Windows Server, which signs in with an Administrator password the user types when creating it. Passwords never pass through this server, so ask the user to create it in the console (Virtual machines > Create). Once it exists, get_remote_desktop gives its address.", arg(in.ImageSlug))
+	}
+	if in.Agent && len(img.AgentZones) == 0 {
+		return errorf("The Pantech agent does not run on image %s. Choose an image with agent_zones in list_images, or leave agent out.", arg(in.ImageSlug))
 	}
 	if in.SSHKeyID == "" {
 		return errorf("ssh_key_id is required for image %s. Call list_ssh_keys, or create_ssh_key with the user's public key.", arg(in.ImageSlug))
