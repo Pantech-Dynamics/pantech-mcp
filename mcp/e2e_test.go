@@ -1487,7 +1487,7 @@ func TestCreateInstanceWithTheAgentOnAnImageWithoutIt(t *testing.T) {
 func TestListImagesSaysWhereTheAgentAndDynamicIPAre(t *testing.T) {
 	_, srv := newRouteAPI(t, map[string][]routeReply{"GET /images": {{200, `{"data":[
 {"id":"img_1","slug":"ubuntu-24-04","name":"Ubuntu","version":"24.04","os_family":"linux","zones":["af-abj-1"],"agent_supported":true,"agent_zones":["af-abj-1"],"dynamic_ip_zones":["af-abj-1"]},
-{"id":"img_2","slug":"rocky-linux-8","name":"Rocky Linux","version":"8","os_family":"linux","zones":["af-abj-1"],"agent_supported":true,"agent_zones":["af-abj-1"],"dynamic_ip_zones":[]},
+{"id":"img_2","slug":"rocky-8","name":"Rocky Linux","version":"8","os_family":"linux","zones":["af-abj-1"],"agent_supported":true,"agent_zones":["af-abj-1"],"dynamic_ip_zones":[]},
 {"id":"img_3","slug":"old-agent","zones":["af-abj-1"],"agent_supported":true},
 {"id":"img_4","slug":"old-none","zones":["af-abj-1"]}],"next_cursor":null}`}}})
 	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
@@ -1501,7 +1501,7 @@ func TestListImagesSaysWhereTheAgentAndDynamicIPAre(t *testing.T) {
 		got[img["slug"].(string)] = fmt.Sprint(img["agent_zones"], img["dynamic_ip_zones"])
 	}
 	want := map[string]string{
-		"ubuntu-24-04": "[af-abj-1] [af-abj-1]", "rocky-linux-8": "[af-abj-1] []", "old-agent": "[af-abj-1] [af-abj-1]", "old-none": "[] []",
+		"ubuntu-24-04": "[af-abj-1] [af-abj-1]", "rocky-8": "[af-abj-1] []", "old-agent": "[af-abj-1] [af-abj-1]", "old-none": "[] []",
 	}
 	if !maps.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
