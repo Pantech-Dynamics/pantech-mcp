@@ -18,8 +18,8 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 ### Changed
 
 - `list_images` returns `agent_zones` (where an instance from the image can have the Pantech agent) and
-  `dynamic_ip_zones` (where it can have a dynamic IP), and each image's `os_family` and smallest plan. Rocky Linux 8
-  and openSUSE Leap 15.5 take the agent but no dynamic IP.
+  `dynamic_ip_zones` (where it can have a dynamic IP), and each image's `os_family` and smallest plan. Fewer images
+  offer a dynamic IP than run the agent.
 - `create_instance` with the agent refuses an image the agent does not run on in its preview.
 - The `explain_my_bill` prompt checks each instance's size before it suggests savings.
 
