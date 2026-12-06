@@ -5,6 +5,31 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 
 ## Unreleased
 
+## v0.14.0 — 2026-12-06
+
+### Added
+
+- `resource_map_search`: every resource of the organization (instances, volumes, networks, subnets, public IPs, load
+  balancers, databases, buckets, Kubernetes clusters, functions) with its status, zone and cost this month so far,
+  filtered by name, kind, zone and status, the costliest first and at most 50 at a time, with the exact total of what
+  matched. Kinds that could not be read in time are named, never reported as missing resources.
+- `resource_map_read`: one resource, every connection it has (configured, or measured traffic between the user's own
+  instances with the bytes each way) and what the resources at the other end cost.
+- Goals: `goals_list`, `goal_draft` (turns a sentence into a goal for the user to check; creates nothing),
+  `goal_create` (a goal that always asks for every change), `goal_proposals_list` (each proposed change with its
+  monthly effect, risk and version), `goal_proposal_approve` (two-step, for one proposal at the version the user saw;
+  destructive, since a proposal may delete a volume or snapshot) and `goal_proposal_reject`. Descriptions tell the
+  model to approve only what the user explicitly approved, one proposal at a time.
+- Errors for stale, expired, already decided and advice-only proposals, an unavailable goal planner, a draft that
+  does not fit and the goal limit say what to do next.
+
+### Changed
+
+- `get_instance_sizing` returns the `idle` verdict (almost nothing done for a week; nothing is stopped automatically)
+  and `partner_recommendation`, and says so in its summary.
+- The `explain_my_bill` prompt starts from the resource map and mentions goals.
+- Builds on pantech-go v0.14.0.
+
 ## v0.13.0 — 2026-12-04
 
 ### Added
