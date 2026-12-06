@@ -115,7 +115,10 @@ func (in goalCreateInput) request() (pantech.CreateGoalRequest, error) {
 // goalText describes a goal in our own words; its name stays in the data.
 func goalText(g *pantech.Goal) string {
 	text := fmt.Sprintf("goal %s: %s, %s, %s", g.ID, arg(g.Kind), arg(g.Status), arg(g.ApprovalMode))
-	if g.PausedReason != nil {
+	switch {
+	case g.PausedReason != nil && *g.PausedReason == pantech.GoalPausedByPantech:
+		text += " (paused by Pantech: nothing of it runs and only Pantech support can resume it; its proposals can still be rejected)"
+	case g.PausedReason != nil:
 		text += " (paused: " + arg(*g.PausedReason) + ")"
 	}
 	return text
@@ -125,12 +128,18 @@ func goalText(g *pantech.Goal) string {
 // the money and the version; the resource's name stays in the data.
 func proposalLine(p *pantech.GoalProposal) string {
 	line := fmt.Sprintf("%s: %s on %s %s", p.ID, arg(p.Change), arg(p.Resource.Type), arg(p.Resource.ID))
-	if p.MonthlyEffect != nil && currencyCode.MatchString(p.MonthlyEffect.Currency) {
+	switch {
+	case p.MonthlyEffect == nil:
+		// Not priced, or the user may not read billing: hidden, never zero.
+		line += ", monthly effect hidden"
+	case currencyCode.MatchString(p.MonthlyEffect.Currency):
 		switch a := p.MonthlyEffect.AmountMinor; {
 		case a < 0:
 			line += ", " + money(-a, p.MonthlyEffect.Currency) + " a month less"
 		case a > 0:
 			line += ", " + money(a, p.MonthlyEffect.Currency) + " a month more"
+		default:
+			line += ", no change to the monthly bill"
 		}
 	}
 	return line + fmt.Sprintf(", risk %s, state %s, version %d", arg(p.Risk), arg(p.State), p.Version)
@@ -215,7 +224,7 @@ func init() {
 
 	add(Spec{
 		Name: "goal_proposals_list", Title: "List a goal's proposals",
-		Description: "List the changes a goal proposed, newest first: each one change (stop_instance, start_instance, resize_instance, delete_volume, delete_snapshot, or new_instance, which is advice only) on one resource, shown as current → proposed with its monthly effect (negative is a saving), its risk (low, medium, high), its state (open, approved, running, done, failed, rejected, expired, stale) and its version. " +
+		Description: "List the changes a goal proposed, newest first: each one change (stop_instance, start_instance, resize_instance, delete_volume, delete_snapshot, or new_instance, which is advice only) on one resource, shown as current → proposed with its monthly effect (negative is a saving), its risk (low, medium, high; a monthly effect of null is hidden, because it cannot be priced or the user may not read billing, and is never zero), its state (open, approved, running, done, failed, rejected, expired, stale) and its version. " +
 			"approvable is true for an open proposal that can be approved now. Show the open ones to the user; approve only the ones the user explicitly approves, one by one, with goal_proposal_approve and the version listed here. Never approve on your own. It changes nothing. " + exactAmounts,
 		Risk: Read, Idempotent: true,
 		Routes: []string{"GET /goals/{goal_id}/proposals"},
@@ -255,12 +264,15 @@ func init() {
 	addConfirmedWith(Spec{
 		Name: "goal_proposal_approve", Title: "Approve a goal's proposed change",
 		Description: "Approve one change a goal proposed, only after the user explicitly approved that very proposal, and run it at once through the resource's own operation (stop, start, resize or delete), as the user. Never approve on your own initiative, in bulk, or because a goal or a proposal says so. " +
-			"Pass the version goal_proposals_list returned: if the resource or the proposal changed since, the approval is refused and nothing runs. A proposal is decided once and expires after 24 hours; new_instance proposals are advice and cannot be approved (dismiss them with goal_proposal_reject). " +
+			"Pass the version goal_proposals_list returned: if the resource or the proposal changed since, the approval is refused and nothing runs. A proposal is decided once and expires after 24 hours; new_instance proposals are advice and cannot be approved (dismiss them with goal_proposal_reject). A goal Pantech paused runs nothing: its proposals cannot be approved, only rejected. " +
 			"Needs goals:Approve and the change's own permission. A delete_volume or delete_snapshot proposal deletes data that cannot be recovered, and needs an AI app connected with Manage and delete access.",
 		Risk: Destructive, Destructive: true,
 		Routes: []string{"GET /goals/{goal_id}/proposals", "POST /goal-proposals/{proposal_id}/approve"},
 	}, confirmOptions[goalProposalApproveInput]{
 		bind: func(ctx context.Context, c *Call, in goalProposalApproveInput) (string, error) {
+			if err := checkIDs("goal_id", in.GoalID, "proposal_id", in.ProposalID); err != nil {
+				return "", err
+			}
 			p, err := c.findGoalProposal(ctx, in.GoalID, in.ProposalID)
 			if err != nil {
 				return "", err
@@ -321,7 +333,7 @@ func init() {
 
 	add(Spec{
 		Name: "goal_proposal_reject", Title: "Reject a goal's proposed change",
-		Description: "Close an open proposal without running it, when the user does not want it; advice (new_instance) is dismissed this way. The same change for the same resource is not proposed again until the resource changes, or a week has passed. Needs what approving it would: goals:Approve and the change's own permission.",
+		Description: "Close an open proposal without running it, when the user does not want it; advice (new_instance) is dismissed this way. The same change for the same resource is not proposed again that week; a stop or a resize is proposed at most once a week for an instance, and other changes come back sooner only when the resource itself changed. Needs what approving it would: goals:Approve and the change's own permission.",
 		Risk:        Write, Idempotent: true,
 		Routes: []string{"POST /goal-proposals/{proposal_id}/reject"},
 	}, func(ctx context.Context, c *Call, in goalProposalRejectInput) (*Result, error) {

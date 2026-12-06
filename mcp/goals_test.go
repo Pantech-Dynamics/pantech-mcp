@@ -262,3 +262,107 @@ func TestGoalProposalReject(t *testing.T) {
 		t.Fatalf("reject: %s", text)
 	}
 }
+
+func TestGoalHiddenEffectAndPausedByPantech(t *testing.T) {
+	hidden := strings.Replace(goalProposalJSON("gprop_1", "stop_instance", "open", true, "", 3), `"monthly_effect":{"amount_minor":-850000,"currency":"NGN"}`, `"monthly_effect":null`, 1)
+	paused := strings.Replace(fakeGoal, `"status":"active","paused_reason":null`, `"status":"paused","paused_reason":"paused_by_pantech"`, 1)
+	_, srv := newRouteAPI(t, map[string][]routeReply{
+		"GET /goals":                  {{200, `{"data":[` + paused + `],"next_cursor":null}`}},
+		"GET /goals/goal_1/proposals": {{200, `{"data":[` + hidden + `],"next_cursor":null}`}},
+	})
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+
+	res, text := call(t, cs, "goals_list", map[string]any{})
+	if res.IsError || !strings.Contains(structured(t, res)["summary"].(string), "paused by Pantech: nothing of it runs and only Pantech support can resume it") {
+		t.Fatalf("goals_list: %s", text)
+	}
+	res, text = call(t, cs, "goal_proposals_list", map[string]any{"goal_id": "goal_1"})
+	s := structured(t, res)["summary"].(string)
+	if res.IsError || !strings.Contains(s, "gprop_1: stop_instance on instance vm_1, monthly effect hidden, risk low") {
+		t.Fatalf("hidden effect: %s", text)
+	}
+	if strings.Contains(s, "0.00") || strings.Contains(s, "no change") {
+		t.Fatalf("a hidden effect read as zero: %s", s)
+	}
+}
+
+func TestGoalProposalApprovePausedByPantechAndConflict(t *testing.T) {
+	proposals := `{"data":[` + goalProposalJSON("gprop_1", "stop_instance", "open", true, "", 3) + `],"next_cursor":null}`
+	api, srv := newRouteAPI(t, map[string][]routeReply{
+		"GET /goals/goal_1/proposals": {{200, proposals}, {200, proposals}, {200, proposals}, {200, proposals}},
+		"POST /goal-proposals/gprop_1/approve": {
+			{409, `{"status":409,"code":"GOAL_PAUSED_BY_PANTECH","title":"Goal paused by Pantech","detail":"Pantech paused this proposal's goal."}`},
+			{409, `{"status":409,"code":"CONFLICT","title":"Conflict","detail":"The proposal changed while its operation was asked for."}`},
+		},
+	})
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	approve := func() string {
+		args := map[string]any{"goal_id": "goal_1", "proposal_id": "gprop_1", "version": 3}
+		res, _ := call(t, cs, "goal_proposal_approve", args)
+		args["confirmation_token"] = structured(t, res)["data"].(map[string]any)["confirmation_token"]
+		res, text := call(t, cs, "goal_proposal_approve", args)
+		if !res.IsError {
+			t.Fatalf("approved: %s", text)
+		}
+		return text
+	}
+	if text := approve(); !strings.Contains(text, "only Pantech support can resume it") || !strings.Contains(text, "Do not retry") {
+		t.Fatalf("paused by Pantech: %s", text)
+	}
+	if text := approve(); !strings.Contains(text, "read it again") {
+		t.Fatalf("conflict: %s", text)
+	}
+	api.mu.Lock()
+	var keys []string
+	for _, r := range api.seen {
+		if r.Method == "POST" {
+			keys = append(keys, r.IdempotencyKey)
+		}
+	}
+	api.mu.Unlock()
+	// The key comes from the confirmation token, so a retried confirmation
+	// replays; a new preview of the same proposal gets a new token once a
+	// second has passed.
+	if len(keys) != 2 || keys[0] == "" || keys[1] == "" {
+		t.Fatalf("idempotency keys %q", keys)
+	}
+}
+
+func TestGoalProposalApproveRefusesBadIDsBeforeReading(t *testing.T) {
+	api, srv := newRouteAPI(t, map[string][]routeReply{})
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	for _, args := range []map[string]any{
+		{"goal_id": "..", "proposal_id": "gprop_1", "version": 3},
+		{"goal_id": "goal_1", "proposal_id": "../goals", "version": 3, "confirmation_token": "pmc.1.x"},
+		{"goal_id": "goal_1/x", "proposal_id": "gprop_1", "version": 3, "confirmation_token": "pmc.1.x"},
+	} {
+		if res, text := call(t, cs, "goal_proposal_approve", args); !res.IsError || !strings.Contains(text, "not a valid id") {
+			t.Fatalf("%v: %s", args, text)
+		}
+	}
+	api.mu.Lock()
+	n := len(api.seen)
+	api.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("%d API calls for bad ids", n)
+	}
+}
+
+func TestGetMigrationHidesTheSourceBillWherePantechIsNotCheaper(t *testing.T) {
+	plan := `{"id":"mig_1","name":"Move","region":"ng-lagos-1","stage":"planning","summary":{"planned":2,"excluded":0,"unsupported":0,"by_kind":{"instance":2}},
+"estimate":{"currency":"USD","pantech_priced":true,"pantech_monthly_minor":45000,"covers":["servers"],"not_covered":[],"source_known":true,"source_monthly_minor":null,"source_currency":"USD","source_months":3,"source_scope":"whole_account","source_list_priced":false,"source_list_monthly_minor":null,"source_list_servers":0,"source_list_unpriced":0,"source_list_hidden_reason":null,"source_bill_hidden_reason":"pantech_not_cheaper"},
+"items":[],"risk_level":"safe","risk_reasons":[],"review_status":"not_required"}`
+	_, srv := newRouteAPI(t, map[string][]routeReply{"GET /migrations/mig_1": {{200, plan}}})
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	res, text := call(t, cs, "get_migration", map[string]any{"migration_id": "mig_1"})
+	if res.IsError {
+		t.Fatal(text)
+	}
+	summary := structured(t, res)["summary"].(string)
+	if !strings.Contains(summary, "now on the current cloud, not shown") || strings.Contains(summary, "could not be read") {
+		t.Fatalf("summary: %s", summary)
+	}
+	if !strings.Contains(text, `"source_bill_hidden_reason":"pantech_not_cheaper"`) {
+		t.Errorf("the reason is not in the data:\n%s", text)
+	}
+}

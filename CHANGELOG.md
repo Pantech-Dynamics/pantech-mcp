@@ -21,7 +21,13 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
   destructive, since a proposal may delete a volume or snapshot) and `goal_proposal_reject`. Descriptions tell the
   model to approve only what the user explicitly approved, one proposal at a time.
 - Errors for stale, expired, already decided and advice-only proposals, an unavailable goal planner, a draft that
-  does not fit, the goal limit and a goal Pantech paused say what to do next.
+  does not fit, the goal limit, a goal Pantech paused (`GOAL_PAUSED_BY_PANTECH`) and a proposal that changed while it
+  was approved (`CONFLICT`) say what to do next.
+- A goal Pantech paused is described as such: nothing of it runs and only Pantech support resumes it, while its
+  proposals can still be rejected. A proposal's monthly effect that is null (not priced, or the user may not read
+  billing) is reported as hidden, never as zero.
+- `get_migration` says when the other cloud's figure is not shown because Pantech is not cheaper
+  (`source_bill_hidden_reason`, `source_list_hidden_reason`), and returns both reasons in its data.
 
 ### Changed
 
@@ -29,6 +35,7 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
   and `partner_recommendation`, and says so in its summary.
 - The `explain_my_bill` prompt starts from the resource map and mentions goals.
 - Builds on pantech-go v0.14.0.
+- The confirmed step of `goal_proposal_approve` checks the goal and proposal ids before it reads anything.
 
 ## v0.13.0 — 2026-12-04
 

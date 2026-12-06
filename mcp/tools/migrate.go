@@ -158,6 +158,10 @@ type migrationEstimate struct {
 	SourceListMonthlyMinor *int64 `json:"source_list_monthly_minor"`
 	SourceListServers      int    `json:"source_list_servers"`
 	SourceListUnpriced     int    `json:"source_list_unpriced"`
+	// pantech_not_cheaper when a list price, or the bill, was found but is
+	// not given because Pantech is not cheaper; null when nothing was hidden.
+	SourceListHiddenReason *string `json:"source_list_hidden_reason"`
+	SourceBillHiddenReason *string `json:"source_bill_hidden_reason"`
 }
 
 type migrationSummary struct {
@@ -450,6 +454,8 @@ func migrationText(m *migration) string {
 		case e.SourceListPriced && e.SourceListMonthlyMinor != nil:
 			fmt.Fprintf(&b, " now on the current cloud, %s a month (730 hours), what the %s cost there at that cloud's public on-demand prices, because the bill could not be read;",
 				money(*e.SourceListMonthlyMinor, "USD"), plural(e.SourceListServers, "planned server", "planned servers"))
+		case e.SourceBillHiddenReason != nil || e.SourceListHiddenReason != nil:
+			b.WriteString(" now on the current cloud, not shown: the other cloud's figure is given only where Pantech is cheaper;")
 		case e.SourceListUnpriced > 0:
 			fmt.Fprintf(&b, " now on the current cloud, unknown: the bill could not be read and %s of %d planned have no public price;",
 				plural(e.SourceListUnpriced, "server", "servers"), e.SourceListServers)
