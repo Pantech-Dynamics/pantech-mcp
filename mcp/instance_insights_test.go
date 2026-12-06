@@ -93,3 +93,33 @@ func TestGetInstanceActivity(t *testing.T) {
 		}
 	}
 }
+
+func TestGetInstanceSizingIdleWithPartnerRecommendation(t *testing.T) {
+	_, srv := newRouteAPI(t, map[string][]routeReply{
+		"GET /instances/vm_idle/sizing": {{200, `{"instance_id":"vm_idle","plan":{"id":"plan_2","name":"Starter"},"monthly_price":{"amount_minor":1700000,"currency":"NGN"},"month_to_date":null,
+"usage":{"window_days":7,"cpu_avg_percent":0.4,"cpu_p95_percent":1.1,"memory_avg_percent":9,"memory_p95_percent":10,"disk_used_percent":12},
+"verdict":"idle","reason":"It has done almost nothing for a week.","partner_recommendation":true,"suggestion":null,"source":"measured_in_vm","as_of":"2026-12-04T10:00:00Z"}`}},
+		"GET /instances/vm_big/sizing": {{200, `{"instance_id":"vm_big","plan":{"id":"plan_4","name":"Business"},"monthly_price":null,"month_to_date":null,
+"usage":{"window_days":7,"cpu_avg_percent":4,"cpu_p95_percent":11,"memory_avg_percent":18,"memory_p95_percent":22,"disk_used_percent":31},
+"verdict":"too_big","reason":"It uses little.","partner_recommendation":false,"suggestion":null,"source":"measured_in_vm","as_of":"2026-12-04T10:00:00Z"}`}},
+	})
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	res, text := call(t, cs, "get_instance_sizing", map[string]any{"instance_id": "vm_idle"})
+	if res.IsError {
+		t.Fatal(text)
+	}
+	out := structured(t, res)
+	summary := out["summary"].(string)
+	for _, w := range []string{"almost nothing for a week (idle)", "nothing is stopped automatically", "stop_instance", "marked as a partner recommendation"} {
+		if !strings.Contains(summary, w) {
+			t.Errorf("summary lacks %q: %s", w, summary)
+		}
+	}
+	if d := out["data"].(map[string]any); d["partner_recommendation"] != true || d["verdict"] != "idle" {
+		t.Errorf("data %v", d)
+	}
+	res, _ = call(t, cs, "get_instance_sizing", map[string]any{"instance_id": "vm_big"})
+	if s := structured(t, res)["summary"].(string); strings.Contains(s, "partner") {
+		t.Errorf("marks advice no partner gave: %s", s)
+	}
+}
