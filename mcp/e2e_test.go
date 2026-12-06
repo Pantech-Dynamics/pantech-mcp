@@ -239,6 +239,8 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.objectStorage(r.Method, path, reply)
 	case strings.HasPrefix(path, "/dns/") || strings.HasPrefix(path, "/domain"):
 		f.dnsAndDomains(r.Method, path, price, recordVersion, awaitPayment, reply, w)
+	case path == "/resource-map" || strings.HasPrefix(path, "/goal"):
+		f.goals(r.Method, path, reply)
 	case r.Method == "GET" && path == "/me":
 		reply(200, `{"organization_id":"org_1","project_id":"prj_1","api_key":{"id":"key_1","name":"Example app (AI app)","kind":"ai_app","client_name":"Example app","scopes":["write","delete"]}}`)
 	case r.Method == "GET":
@@ -956,6 +958,7 @@ func TestEveryToolCallsOnlyItsRoutes(t *testing.T) {
 // past their own checks, so the route test reaches their API calls.
 var extraArgs = map[string]map[string]any{
 	"create_snapshot":           {"volume_id": "x1"},
+	"goal_create":               {"kind": "cleanup_storage", "volumes": true},
 	"get_snapshot_schedule":     {"instance_id": "x1"},
 	"set_snapshot_schedule":     {"volume_id": "x1"},
 	"toggle_kubernetes_addon":   {"addon_name": "metrics-server"},

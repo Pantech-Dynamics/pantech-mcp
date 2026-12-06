@@ -74,6 +74,15 @@ var hints = map[string]string{
 	"MIGRATION_PROPOSAL_STALE":        "The plan changed since this proposal was made: ask for a new one with create_migration_proposal.",
 	"MIGRATION_REVIEW_REJECTED":       "Pantech did not approve moves from this plan, so nothing can be moved from it. The user can contact Pantech support; do not retry.",
 	"MIGRATION_REVIEW_REQUIRED":       "Pantech is reviewing this plan before anything moves from it; the plan's creator is emailed when it is approved. Do not retry until get_migration shows review_status approved.",
+	"GOAL_DRAFT_INVALID":              "The sentence could not be turned into a goal: ask the user to say it another way, or fill in goal_create's fields with them.",
+	"GOAL_LIMIT_REACHED":              "The organization already has 20 goals: the user can delete one in the console or CLI first.",
+	"GOAL_PLANNER_UNAVAILABLE":        "Drafting from a sentence is not available right now; everything else about goals works: fill in goal_create's fields with the user.",
+	"GOALS_UNAVAILABLE":               "Goals are not available right now: try again later.",
+	"INSUFFICIENT_DELETE_SCOPE":       "Fix: this change deletes, so this AI app needs Manage and delete access: reconnect it with that, or approve the change in the console.",
+	"PROPOSAL_ALREADY_DECIDED":        "This proposal was already approved, rejected or closed: goal_proposals_list shows its state. Do not retry.",
+	"PROPOSAL_EXPIRED":                "This proposal is more than 24 hours old; the goal proposes the change again if it still applies. Do not retry.",
+	"PROPOSAL_NOT_APPROVABLE":         "This proposal is advice and cannot be approved; dismiss it with goal_proposal_reject if the user wants.",
+	"PROPOSAL_STALE":                  "The resource or the proposal changed since it was read: read it again with goal_proposals_list and show the user the current proposal before approving.",
 	"UNAUTHENTICATED":                 "Fix: reconnect this AI app to Pantech (its access has expired or was revoked), or for a local server run `pantech auth login`.",
 }
 
