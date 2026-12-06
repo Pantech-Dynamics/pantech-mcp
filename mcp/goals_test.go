@@ -1,7 +1,11 @@
 package mcp
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -364,5 +368,25 @@ func TestGetMigrationHidesTheSourceBillWherePantechIsNotCheaper(t *testing.T) {
 	}
 	if !strings.Contains(text, `"source_bill_hidden_reason":"pantech_not_cheaper"`) {
 		t.Errorf("the reason is not in the data:\n%s", text)
+	}
+}
+
+func TestGoalDraftTooManyDraftsSaysWhenAndDoesNotRetry(t *testing.T) {
+	var drafts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		drafts.Add(1)
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.Header().Set("Retry-After", "42")
+		w.WriteHeader(429)
+		fmt.Fprint(w, `{"status":429,"code":"RATE_LIMITED","title":"Too many requests","detail":"The organization drafted 5 goals in the last minute."}`)
+	}))
+	t.Cleanup(srv.Close)
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	res, text := call(t, cs, "goal_draft", map[string]any{"sentence": "stop idle VMs"})
+	if !res.IsError || !strings.Contains(text, "Too many goal drafts") || !strings.Contains(text, "Try again in 42 seconds") {
+		t.Fatalf("draft: %s", text)
+	}
+	if n := drafts.Load(); n != 1 {
+		t.Fatalf("%d drafts sent: a rate-limited draft is reported, not retried", n)
 	}
 }

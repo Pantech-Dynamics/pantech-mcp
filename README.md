@@ -120,7 +120,8 @@ always makes a goal that asks for every change, and each change runs only when
 `goal_proposal_approve` is confirmed for that proposal, at the version the user saw. Approving a
 proposal that deletes a volume or snapshot needs **Manage and delete** access. A goal Pantech
 paused runs nothing and only Pantech support resumes it; a monthly effect the user may not see
-(no `billing:Read`) is reported as hidden, never as zero.
+(no `billing:Read`) is reported as hidden, never as zero. An organization may draft 5 goals a minute
+and 100 a day; past that `goal_draft` says when to try again.
 
 Deleting, rebuilding or restoring something, and lowering a snapshot schedule's retention, needs
 an AI app connected with **Manage and delete** access; the preview says so and says what data is

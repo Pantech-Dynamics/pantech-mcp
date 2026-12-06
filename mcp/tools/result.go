@@ -80,7 +80,6 @@ var hints = map[string]string{
 	"GOAL_PAUSED_BY_PANTECH":          "Pantech paused this goal, so nothing of it runs and only Pantech support can resume it. Do not retry; the user can still reject its proposals or delete the goal.",
 	"GOAL_PLANNER_UNAVAILABLE":        "Drafting from a sentence is not available right now; everything else about goals works: fill in goal_create's fields with the user.",
 	"GOALS_UNAVAILABLE":               "Goals are not available right now: try again later.",
-	"INSUFFICIENT_DELETE_SCOPE":       "Fix: this change deletes, so this AI app needs Manage and delete access: reconnect it with that, or approve the change in the console.",
 	"PROPOSAL_ALREADY_DECIDED":        "This proposal was already approved, rejected or closed: goal_proposals_list shows its state. Do not retry.",
 	"PROPOSAL_EXPIRED":                "This proposal is more than 24 hours old; the goal proposes the change again if it still applies. Do not retry.",
 	"PROPOSAL_NOT_APPROVABLE":         "This proposal is advice and cannot be approved; dismiss it with goal_proposal_reject if the user wants.",

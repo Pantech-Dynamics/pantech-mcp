@@ -35,6 +35,9 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
   and `partner_recommendation`, and says so in its summary.
 - The `explain_my_bill` prompt starts from the resource map and mentions goals.
 - Builds on pantech-go v0.14.0.
+- `goal_draft` past the organization's bound (5 drafts a minute, 100 a day) answers at once with "too many goal
+  drafts" and when to try again, instead of holding the call while it waits; a delete approved without Manage and
+  delete access is `INSUFFICIENT_SCOPE`, whose hint says to reconnect with that access.
 - The confirmed step of `goal_proposal_approve` checks the goal and proposal ids before it reads anything.
 
 ## v0.13.0 — 2026-12-04
