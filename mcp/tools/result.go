@@ -76,6 +76,7 @@ var hints = map[string]string{
 	"MIGRATION_REVIEW_REQUIRED":       "Pantech is reviewing this plan before anything moves from it; the plan's creator is emailed when it is approved. Do not retry until get_migration shows review_status approved.",
 	"GOAL_DRAFT_INVALID":              "The sentence could not be turned into a goal: ask the user to say it another way, or fill in goal_create's fields with them.",
 	"GOAL_LIMIT_REACHED":              "The organization already has 20 goals: the user can delete one in the console or CLI first.",
+	"GOAL_PAUSED_BY_PANTECH":          "Pantech paused this goal; only Pantech support can resume it. Do not retry.",
 	"GOAL_PLANNER_UNAVAILABLE":        "Drafting from a sentence is not available right now; everything else about goals works: fill in goal_create's fields with the user.",
 	"GOALS_UNAVAILABLE":               "Goals are not available right now: try again later.",
 	"INSUFFICIENT_DELETE_SCOPE":       "Fix: this change deletes, so this AI app needs Manage and delete access: reconnect it with that, or approve the change in the console.",

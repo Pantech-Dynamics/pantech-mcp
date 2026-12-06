@@ -21,7 +21,7 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
   destructive, since a proposal may delete a volume or snapshot) and `goal_proposal_reject`. Descriptions tell the
   model to approve only what the user explicitly approved, one proposal at a time.
 - Errors for stale, expired, already decided and advice-only proposals, an unavailable goal planner, a draft that
-  does not fit and the goal limit say what to do next.
+  does not fit, the goal limit and a goal Pantech paused say what to do next.
 
 ### Changed
 
