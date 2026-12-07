@@ -88,10 +88,8 @@ func edgeWords(kind string) string {
 	switch kind {
 	case "attached_to":
 		return "is attached to"
-	case "in_subnet":
-		return "is in the subnet"
-	case "in_network":
-		return "is in the network"
+	case "in_subnet", "in_network":
+		return "is in"
 	case "ip_of":
 		return "is the public IP of"
 	case "targets":
@@ -200,17 +198,27 @@ func init() {
 		for _, e := range m.Edges {
 			var other string
 			mc := mapConnection{Kind: e.Kind, HowKnown: e.HowKnown}
+			from := false
 			switch in.ResourceID {
 			case e.From:
 				other, mc.Direction, mc.BytesSent, mc.BytesRecvd = e.To, "to", e.BytesFromTo, e.BytesToFrom
-				mc.Description = "this resource " + edgeWords(e.Kind) + " the other"
+				from = true
 			case e.To:
 				other, mc.Direction, mc.BytesSent, mc.BytesRecvd = e.From, "from", e.BytesToFrom, e.BytesFromTo
-				mc.Description = "the other " + edgeWords(e.Kind) + " this resource"
 			default:
 				continue
 			}
 			o := nodes[other]
+			them := o.Name
+			if them == "" {
+				them = other
+			}
+			them = fmt.Sprintf("%s (%s)", them, o.Kind)
+			if from {
+				mc.Description = "this resource " + edgeWords(e.Kind) + " " + them
+			} else {
+				mc.Description = them + " " + edgeWords(e.Kind) + " this resource"
+			}
 			mc.OtherID, mc.OtherKind, mc.OtherName, mc.OtherCost = other, o.Kind, o.Name, o.MonthlyCost
 			connections = append(connections, mc)
 		}

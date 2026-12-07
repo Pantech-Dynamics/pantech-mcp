@@ -80,6 +80,9 @@ func TestResourceMapRead(t *testing.T) {
 	if c["other_id"] != "vol_1" || c["direction"] != "from" || c["kind"] != "attached_to" || c["other_name"] != "data" {
 		t.Fatalf("connection %v", c)
 	}
+	if d := c["description"]; d != "data (volume) is attached to this resource" {
+		t.Errorf("description %q", d)
+	}
 	if res, text := call(t, cs, "resource_map_read", map[string]any{"resource_id": "vm_gone"}); !res.IsError || !strings.Contains(text, "not on the resource map") {
 		t.Fatalf("missing: %s", text)
 	}
