@@ -5,6 +5,13 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 
 ## Unreleased
 
+## v0.14.1 — 2026-12-07
+
+### Fixed
+
+- Builds against the published pantech-go v0.14.0 (its go.sum entry was missing, so v0.14.0's build and release did not
+  run). No change in behaviour from v0.14.0.
+
 ## v0.14.0 — 2026-12-06
 
 ### Added
