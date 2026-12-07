@@ -1,3 +1,5 @@
+github.com/Pantech-Dynamics/pantech-go v0.14.0 h1:F4t6AilCnl87zSdeBWhZO6plyl1QXTwxbrmAjrWJ/K0=
+github.com/Pantech-Dynamics/pantech-go v0.14.0/go.mod h1:H8i6umBg9eHpe9E2RBVX70gVu6e2PEmNeK3n4+XkrBE=
 github.com/danieljoos/wincred v1.2.3 h1:v7dZC2x32Ut3nEfRH+vhoZGvN72+dQ/snVXo/vMFLdQ=
 github.com/danieljoos/wincred v1.2.3/go.mod h1:6qqX0WNrS4RzPZ1tnroDzq9kY3fu1KwE7MRLQK4X0bs=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
