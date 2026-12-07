@@ -11,6 +11,8 @@ import (
 // wantRisk pins every tool's risk, so a tool cannot quietly lose its
 // confirmation step. A new tool must be added here.
 var wantRisk = map[string]Risk{
+	"resource_map_search": Read, "resource_map_read": Read, "goals_list": Read, "goal_draft": Read, "goal_create": Write,
+	"goal_proposals_list": Read, "goal_proposal_approve": Destructive, "goal_proposal_reject": Write,
 	"list_functions": Read, "get_function": Read, "create_function": Exposure, "update_function": Exposure,
 	"delete_function": Destructive, "deploy_function": Destructive, "list_function_versions": Read,
 	"activate_function_version": Destructive, "list_function_keys": Read, "revoke_function_key": Destructive,
@@ -150,7 +152,7 @@ var wantRisk = map[string]Risk{
 
 // readPOSTs are the POST routes a read-only tool may call: they compute an
 // answer and change nothing.
-var readPOSTs = map[string]bool{"POST /pricing/estimate": true, "POST /iam/simulate": true}
+var readPOSTs = map[string]bool{"POST /pricing/estimate": true, "POST /iam/simulate": true, "POST /goals/draft": true}
 
 // noConfirmation are the only write routes a one-step tool may call although
 // they would otherwise need confirmation, and why. Closing temporary SSH access

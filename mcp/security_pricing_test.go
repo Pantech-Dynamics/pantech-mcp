@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -29,7 +30,8 @@ func newRouteAPI(t *testing.T, routes map[string][]routeReply) (*routeAPI, *http
 		path := strings.TrimPrefix(r.URL.Path, apiPrefix)
 		key := r.Method + " " + path
 		a.mu.Lock()
-		a.seen = append(a.seen, apiRequest{Method: r.Method, Path: path, Query: r.URL.RawQuery, IdempotencyKey: r.Header.Get("Idempotency-Key")})
+		body, _ := io.ReadAll(r.Body)
+		a.seen = append(a.seen, apiRequest{Method: r.Method, Path: path, Query: r.URL.RawQuery, IdempotencyKey: r.Header.Get("Idempotency-Key"), Body: string(body)})
 		replies, ok := a.routes[key]
 		i := a.served[key]
 		a.served[key]++

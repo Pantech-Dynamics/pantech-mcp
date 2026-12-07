@@ -108,10 +108,20 @@ or credentials file that other users can write, and an API URL that is not https
 | Container Registry | `get_registry_namespace`, `set_registry_namespace` ★, `list_registry_repositories`, `create_registry_repository` (★ when public), `get_registry_repository`, `update_registry_repository` (★ when it makes the repository public, turns immutable tags off or sets retention), `delete_registry_repository` ★, `list_registry_tags`, `get_registry_tag`, `delete_registry_tag` ★, `list_registry_tokens`, `create_registry_token` ★, `revoke_registry_token` ★ |
 | Certificates | `list_certificates`, `get_certificate`, `request_certificate` (★ when Pantech will write validation records in your zones), `import_certificate` ★, `update_certificate`, `verify_certificate`, `reimport_certificate` ★, `export_certificate` ★, `revoke_certificate` ★, `delete_certificate` ★ |
 | Teams and access | `list_iam_actions`, `get_iam_settings`, `update_iam_settings` ★, `list_iam_teams`, `get_iam_team`, `list_iam_team_members`, `create_iam_team` ★, `update_iam_team` ★, `delete_iam_team` ★, `add_iam_team_member` ★, `remove_iam_team_member` ★, `list_iam_policies`, `get_iam_policy`, `create_iam_policy` ★, `update_iam_policy` ★, `delete_iam_policy` ★, `list_iam_policy_attachments`, `attach_iam_policy` ★, `detach_iam_policy` ★, `list_iam_members`, `get_iam_effective_access`, `simulate_iam_access` |
+| Resource map | `resource_map_search` (every resource with what it cost this month, filtered by name, kind, zone and status, at most 50 at a time), `resource_map_read` (one resource, its connections and what they cost) |
+| Goals | `goals_list`, `goal_draft` (a goal from one sentence; creates nothing), `goal_create` (always asks for every change), `goal_proposals_list`, `goal_proposal_approve` ★ (one proposal at its version, only after the user approves it), `goal_proposal_reject` |
 | Other | `list_webhooks`, `list_webhook_deliveries`, `get_operation`, `wait_for_operation` |
 
 Resource: `pantech://docs/agent-brief`. Prompts: `deploy_web_app`, `explain_my_bill`,
 `lock_down_firewall`.
+
+Goals propose changes; they never make one through this server without the user: `goal_create`
+always makes a goal that asks for every change, and each change runs only when
+`goal_proposal_approve` is confirmed for that proposal, at the version the user saw. Approving a
+proposal that deletes a volume or snapshot needs **Manage and delete** access. A goal Pantech
+paused runs nothing and only Pantech support resumes it; a monthly effect the user may not see
+(no `billing:Read`) is reported as hidden, never as zero. An organization may draft 5 goals a minute
+and 100 a day; past that `goal_draft` says when to try again.
 
 Deleting, rebuilding or restoring something, and lowering a snapshot schedule's retention, needs
 an AI app connected with **Manage and delete** access; the preview says so and says what data is

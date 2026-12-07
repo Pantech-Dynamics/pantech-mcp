@@ -17,6 +17,7 @@ DELETE /firewall-rules/{rule_id}
 DELETE /functions/{function_id}
 DELETE /functions/{function_id}/keys/{key_id}
 DELETE /functions/{function_id}/schedules/{schedule_id}
+DELETE /goals/{goal_id}
 DELETE /iam/policies/{policy_id}
 DELETE /iam/teams/{team_id}
 DELETE /instances/{instance_id}

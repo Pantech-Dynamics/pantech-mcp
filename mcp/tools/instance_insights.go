@@ -32,9 +32,12 @@ type instanceSizing struct {
 		MemoryP95Percent *float64 `json:"memory_p95_percent"`
 		DiskUsedPercent  *float64 `json:"disk_used_percent"`
 	} `json:"usage"`
-	Verdict    string `json:"verdict"`
-	Reason     string `json:"reason"`
-	Suggestion *struct {
+	Verdict string `json:"verdict"`
+	Reason  string `json:"reason"`
+	// PartnerRecommendation is true when our sizing partner's
+	// recommendation produced or agreed with the advice.
+	PartnerRecommendation bool `json:"partner_recommendation"`
+	Suggestion            *struct {
 		Plan              planRef     `json:"plan"`
 		MonthlyPrice      moneyAmount `json:"monthly_price"`
 		MonthlyDifference moneyAmount `json:"monthly_difference"`
@@ -63,7 +66,8 @@ func init() {
 	add(Spec{
 		Name: "get_instance_sizing", Title: "Get an instance's cost and size advice",
 		Description: "What one instance costs and whether its plan is the right size. Use it for \"how much does this server cost\", \"is it too big or too small\", \"can I save money on it\" and \"do I need a bigger plan\". " +
-			"Returns the plan's price for a full month and the cost so far this billing period (both before VAT; null when not known), the CPU, memory and disk the instance used (over at most 7 days, average and 95th percentile, as percent of the plan), and a verdict: right_size, too_small, too_big or not_enough_data (it cannot be judged: less than a day of measurements, memory not measured inside the instance, or no prices to compare right now; give the user the reason in the data and do not guess). " +
+			"Returns the plan's price for a full month and the cost so far this billing period (both before VAT; null when not known), the CPU, memory and disk the instance used (over at most 7 days, average and 95th percentile, as percent of the plan), and a verdict: right_size, too_small, too_big, not_enough_data (it cannot be judged: less than a day of measurements, memory not measured inside the instance, or no prices to compare right now; give the user the reason in the data and do not guess) or idle (it has done almost nothing for a week: no plan is suggested, and nothing is ever stopped automatically; the user may stop it themselves if it is not needed). " +
+			"partner_recommendation is true when our sizing partner's recommendation produced or agreed with the advice; the advice only ever names Pantech plans. " +
 			"suggestion is null when no other plan fits better or none is bigger; otherwise it is a better-fitting Pantech plan in the same zone with its price, the monthly difference (negative is a saving) and how to get there: resize (resize_instance) or new_instance (an instance's disk cannot shrink, so a smaller plan means creating a new instance and moving to it). " +
 			"It changes nothing, and only the user decides whether to follow the advice. For every instance's price at once use list_instances and list_plans; for what is busy right now use get_instance_activity. " + exactAmounts,
 		Risk: Read, Idempotent: true,
@@ -118,6 +122,8 @@ func sizingSummary(id string, s *instanceSizing) string {
 		b.WriteString("Its plan is too small for what it does.")
 	case "too_big":
 		b.WriteString("Its plan is bigger than it needs.")
+	case "idle":
+		b.WriteString("It has done almost nothing for a week (idle). No plan is suggested and nothing is stopped automatically; if the user does not need it, they can stop it themselves (stop_instance).")
 	case "not_enough_data":
 		if s.Usage.WindowDays < 1 {
 			b.WriteString("It has not been measured for long enough to say whether its plan fits: ask again after it has run for a day.")
@@ -156,6 +162,9 @@ func sizingSummary(id string, s *instanceSizing) string {
 		}
 	} else if s.Verdict == "too_small" {
 		b.WriteString(" There is no bigger plan to suggest: get_instance_activity shows what uses it.")
+	}
+	if s.PartnerRecommendation {
+		b.WriteString(" This advice is marked as a partner recommendation.")
 	}
 	return b.String()
 }
