@@ -29,7 +29,10 @@ type tldOffer struct {
 	RegisterMinor int64  `json:"register_minor"`
 	RenewMinor    int64  `json:"renew_minor"`
 	TransferMinor int64  `json:"transfer_minor"`
-	Featured      bool   `json:"featured"`
+	// PrivacyMinor is privacy (ID protection) per year, added to an order
+	// placed with it; 0 when it adds nothing (free, always on, or included).
+	PrivacyMinor int64 `json:"privacy_minor"`
+	Featured     bool  `json:"featured"`
 	// PrivacyAlwaysOn: the TLD's registry hides every registrant's contact
 	// details itself (.ng and its second levels), so privacy cannot be off.
 	PrivacyAlwaysOn bool `json:"privacy_always_on"`
@@ -73,16 +76,19 @@ type registeredDomain struct {
 }
 
 type domainOrder struct {
-	ID          string  `json:"id"`
-	DomainID    string  `json:"domain_id"`
-	DomainName  string  `json:"domain_name"`
-	Kind        string  `json:"kind"`
-	Years       int     `json:"years"`
-	AmountMinor int64   `json:"amount_minor"`
-	Currency    string  `json:"currency"`
-	Status      string  `json:"status"`
-	FailureCode *string `json:"failure_code"`
-	Refunded    bool    `json:"refunded"`
+	ID          string `json:"id"`
+	DomainID    string `json:"domain_id"`
+	DomainName  string `json:"domain_name"`
+	Kind        string `json:"kind"`
+	Years       int    `json:"years"`
+	AmountMinor int64  `json:"amount_minor"`
+	Currency    string `json:"currency"`
+	// Privacy: the order buys privacy; PrivacyMinor is its part of the amount.
+	Privacy      bool    `json:"privacy"`
+	PrivacyMinor int64   `json:"privacy_minor"`
+	Status       string  `json:"status"`
+	FailureCode  *string `json:"failure_code"`
+	Refunded     bool    `json:"refunded"`
 	// While the order is awaiting_payment (the credit falls short), it waits
 	// until PaymentExpiresAt: a US-dollar order charges the saved card the
 	// difference, and PaymentURL is set only when the bank asks the customer
@@ -201,11 +207,16 @@ type renewDomainInput struct {
 	Confirmation
 }
 
+type enableDomainPrivacyInput struct {
+	DomainID string `json:"domain_id" jsonschema:"The domain's id, e.g. dom_…"`
+	Confirmation
+}
+
 type updateDomainSettingsInput struct {
 	DomainID     string `json:"domain_id" jsonschema:"The domain's id, e.g. dom_…"`
 	AutoRenew    *bool  `json:"auto_renew,omitempty" jsonschema:"true: Pantech renews it for a year from credit 30 days before it expires. false: it expires unless renewed by hand."`
 	TransferLock *bool  `json:"transfer_lock,omitempty" jsonschema:"true blocks transfers to another registrar. Turn it off only to move the domain away."`
-	Privacy      *bool  `json:"privacy,omitempty" jsonschema:"true hides the contact details from the public registration record."`
+	Privacy      *bool  `json:"privacy,omitempty" jsonschema:"false shows the contact details in the public registration record (free; not charged at the next renewal). true turns privacy on only where it costs nothing; where it is priced, use enable_domain_privacy."`
 	Confirmation
 }
 
@@ -246,8 +257,22 @@ type domainQuote struct {
 	Currency   string
 	FirstMinor int64 // the first year: register or transfer price
 	RenewMinor int64
+	// PrivacyMinor is the part of TotalMinor for privacy: its price a year
+	// for every year, when it is ordered and priced.
+	PrivacyMinor int64
 	// PrivacyAlwaysOn is the TLD offer's flag (.ng).
 	PrivacyAlwaysOn bool
+}
+
+// withPrivacy adds privacy's yearly price for every year, where it is on
+// and priced (never where the registry keeps it on, .ng).
+func (q *domainQuote) withPrivacy(o *tldOffer, on bool) *domainQuote {
+	if q == nil || !on || o.PrivacyAlwaysOn || o.PrivacyMinor <= 0 {
+		return q
+	}
+	q.PrivacyMinor = o.PrivacyMinor * int64(q.Years)
+	q.TotalMinor += q.PrivacyMinor
+	return q
 }
 
 // key is what a paid tool's token is bound to.
@@ -259,6 +284,9 @@ func (q *domainQuote) price(first string) string {
 	s := fmt.Sprintf("%s in total for %s", money(q.TotalMinor, q.Currency), plural(q.Years, "year", "years"))
 	if q.Years > 1 {
 		s += fmt.Sprintf(" (%s %s, then %s for each further year)", money(q.FirstMinor, q.Currency), first, money(q.RenewMinor, q.Currency))
+	}
+	if q.PrivacyMinor > 0 {
+		s += fmt.Sprintf(", including %s for privacy protection (ID protection)", money(q.PrivacyMinor, q.Currency))
 	}
 	return s + ", before VAT. VAT is added where it applies, and the whole amount is taken from the organization's Pantech credit when the order is placed"
 }
@@ -299,6 +327,7 @@ func (c *Call) registerQuote(ctx context.Context, in registerDomainInput) (*doma
 		q, err := newQuote(name, years, r.Price.RegisterMinor, r.Price.RenewMinor, r.Price.Currency)
 		if q != nil {
 			q.PrivacyAlwaysOn = r.Price.PrivacyAlwaysOn
+			q.withPrivacy(r.Price, !isFalse(in.Privacy))
 		}
 		return q, err
 	}
@@ -324,6 +353,7 @@ func (c *Call) transferQuote(ctx context.Context, in transferDomainInput) (*doma
 	q, err := newQuote(name, years, chk.Price.TransferMinor, chk.Price.RenewMinor, chk.Price.Currency)
 	if q != nil {
 		q.PrivacyAlwaysOn = chk.Price.PrivacyAlwaysOn
+		q.withPrivacy(chk.Price, !isFalse(in.Privacy))
 	}
 	return q, chk, err
 }
@@ -347,10 +377,43 @@ func (c *Call) renewQuote(ctx context.Context, in renewDomainInput) (*domainQuot
 	for _, o := range offers {
 		if o.TLD == d.TLD {
 			q, err := newQuote(d.ID, years, o.RenewMinor, o.RenewMinor, o.Currency)
-			return q, d, err
+			// While privacy is on, each renewed year renews it too.
+			return q.withPrivacy(&o, d.Privacy), d, err
 		}
 	}
 	return nil, d, errorf("Pantech does not sell renewals for this domain's TLD just now.")
+}
+
+// privacyQuote is turning privacy on for a held domain: one year of its
+// TLD's privacy price, or nil where it costs nothing.
+func (c *Call) privacyQuote(ctx context.Context, in enableDomainPrivacyInput) (*domainQuote, *registeredDomain, error) {
+	if err := checkIDs("domain_id", in.DomainID); err != nil {
+		return nil, nil, err
+	}
+	d, err := c.getDomain(ctx, in.DomainID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if d.Privacy {
+		return nil, d, nil
+	}
+	offers, err := c.listTLDs(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, o := range offers {
+		if o.TLD == d.TLD {
+			if o.PrivacyAlwaysOn || o.PrivacyMinor <= 0 {
+				return nil, d, nil
+			}
+			q, err := newQuote(d.ID, 1, o.PrivacyMinor, 0, o.Currency)
+			if q != nil {
+				q.PrivacyMinor = o.PrivacyMinor
+			}
+			return q, d, err
+		}
+	}
+	return nil, d, errorf("Pantech does not sell privacy for this domain's TLD just now.")
 }
 
 // creditWarning says when the organization's available credit does not
@@ -372,7 +435,7 @@ const (
 	refundNote  = "The amount, VAT included where it applies, is taken from credit before the registrar is asked. If the credit falls short, the order waits up to an hour for the difference: the saved card is charged it in US dollars, and in naira the user adds credit. If the order fails, all of it returns to the organization's credit."
 	noUndoNote  = "This cannot be undone: once the registrar accepts it, the domain cannot be returned and the payment is not refunded."
 	verifyNote  = "The registry emails the registrant to verify the contact. If it is not clicked within 15 days, the registry suspends the domain."
-	privacyNote = "Privacy protection: the contact details are hidden from the public registration record."
+	privacyNote = "Privacy protection: the contact details are hidden from the public registration record. Where the TLD prices it (privacy_minor in list_domain_tlds), its price is included for every year; send privacy false to leave it out."
 )
 
 // ngPrivacy is the privacy note for a TLD whose registry hides contacts.
@@ -732,6 +795,69 @@ func init() {
 	}, func(ctx context.Context, c *Call, in renewDomainInput) (*Result, error) {
 		years, _ := checkYears(in.Years)
 		return c.placeOrder(ctx, "/domains/"+in.DomainID+"/renew", map[string]any{"years": years})
+	})
+
+	addConfirmedWith(Spec{
+		Name: "enable_domain_privacy", Title: "Turn a domain's privacy on",
+		Description: "Turn privacy protection (ID protection) on for a domain the organization holds. Where its TLD prices privacy (privacy_minor in list_domain_tlds), this buys one year of it, paid in full from the organization's Pantech credit before privacy is turned on, and it then renews with the domain at that price a year until turned off; the preview gives the exact amount, and if the price changes after it, the confirmation is refused. Where privacy costs nothing it is turned on with no order. Turning privacy off is update_domain_settings with privacy false (free). Owners and admins only.",
+		Risk:        Cost,
+		Routes:      []string{"GET /domains/{domain_id}", "GET /domains/tlds", "GET /billing/credit", "POST /domains/{domain_id}/privacy", "GET /domain-orders/{order_id}"},
+	}, confirmOptions[enableDomainPrivacyInput]{
+		bind: func(ctx context.Context, c *Call, in enableDomainPrivacyInput) (string, error) {
+			q, d, err := c.privacyQuote(ctx, in)
+			if err != nil {
+				return "", err
+			}
+			if q == nil {
+				return "free|" + d.ID, nil
+			}
+			return q.key(), nil
+		},
+	}, func(ctx context.Context, c *Call, in enableDomainPrivacyInput) (*Preview, error) {
+		q, d, err := c.privacyQuote(ctx, in)
+		if err != nil {
+			return nil, err
+		}
+		if q == nil {
+			return &Preview{
+				Action:   fmt.Sprintf("Turn privacy protection on for domain %s, at no charge.", d.ID),
+				Warnings: []string{"It is applied at the registrar within minutes."},
+				Data:     map[string]any{"domain": d},
+				bound:    "free|" + d.ID,
+			}, nil
+		}
+		notes := []string{refundNote, "Privacy then renews with the domain at the same price a year until it is turned off (turning it off is free, and nothing is refunded)."}
+		notes = append(notes, c.creditWarning(ctx, q)...)
+		return &Preview{
+			Action:   fmt.Sprintf("Buy one year of privacy protection for domain %s; it is turned on once the payment lands.", d.ID),
+			Price:    q.price("for privacy"),
+			Warnings: notes,
+			Data:     map[string]any{"domain": d, "total_minor": q.TotalMinor, "currency": q.Currency},
+			bound:    q.key(),
+		}, nil
+	}, func(ctx context.Context, c *Call, in enableDomainPrivacyInput) (*Result, error) {
+		var res struct {
+			Domain registeredDomain `json:"domain"`
+			Order  *domainOrder     `json:"order"`
+		}
+		if err := c.Client.Do(ctx, "POST", "/domains/"+in.DomainID+"/privacy", nil, nil, &res, c.writeOpts()...); err != nil {
+			return nil, err
+		}
+		if res.Order == nil {
+			return ok("Privacy protection is being turned on at no charge. "+domainText(&res.Domain), res.Domain)
+		}
+		last := res.Order
+		if checkIDs("order_id", res.Order.ID) == nil {
+			c.poll(ctx, func() (string, bool) {
+				next, err := c.getDomainOrder(ctx, res.Order.ID)
+				if err != nil {
+					return "", true
+				}
+				last = next
+				return "order " + res.Order.ID + " is " + next.Status, next.Status == "succeeded" || next.Status == "failed" || next.Status == "awaiting_payment"
+			})
+		}
+		return ok(domainOrderText(last), map[string]any{"domain": res.Domain, "order": last})
 	})
 
 	addConfirmedWith(Spec{
