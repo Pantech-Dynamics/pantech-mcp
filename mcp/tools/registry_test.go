@@ -100,7 +100,7 @@ var wantRisk = map[string]Risk{
 	"list_dns_records": Read, "create_dns_record": Write, "update_dns_record": Destructive, "delete_dns_record": Destructive,
 	"import_dns_zone": Destructive, "export_dns_zone": Read,
 	"list_domain_tlds": Read, "search_domains": Read, "check_domain_transfer": Read, "list_domains": Read, "get_domain": Read,
-	"register_domain": Cost, "transfer_domain": Cost, "renew_domain": Cost, "update_domain_settings": Destructive,
+	"register_domain": Cost, "transfer_domain": Cost, "renew_domain": Cost, "enable_domain_privacy": Cost, "update_domain_settings": Destructive,
 	"set_domain_name_servers": Destructive, "get_domain_contact": Read, "update_domain_contact": Destructive,
 	"get_domain_auth_code": Destructive, "list_domain_orders": Read, "get_domain_order": Read,
 	"retry_domain_order_payment": Cost,

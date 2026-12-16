@@ -5,6 +5,17 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 
 ## Unreleased
 
+## v0.15.0 — 2026-12-16
+
+### Added
+
+- Domain privacy priced on its own: `register_domain`, `transfer_domain` and `renew_domain` previews include privacy's
+  yearly price for every year where the TLD prices it (`privacy_minor` in `list_domain_tlds`), bound into the
+  confirmation like the rest of the total; `privacy: false` leaves it out of a registration or transfer.
+- `enable_domain_privacy` ★: turns privacy on for a held domain, buying one year of it where it is priced (paid from
+  credit before privacy is turned on), or at no charge where it is free. `update_domain_settings` with `privacy: false`
+  stays free.
+
 ## v0.14.1 — 2026-12-07
 
 ### Fixed
