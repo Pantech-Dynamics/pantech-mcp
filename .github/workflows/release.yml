@@ -52,7 +52,7 @@ jobs:
       - name: pantech-go is published
         run: |
           grep -q '^github.com/Pantech-Dynamics/pantech-go ' go.sum || {
-            echo "::error::go.sum has no pantech-go: publish pantech-go first, then go get github.com/Pantech-Dynamics/pantech-go@v0.1.0 && go mod tidy here"; exit 1; }
+            echo "::error::go.sum has no pantech-go: publish pantech-go first, then go get github.com/Pantech-Dynamics/pantech-go@<version in go.mod> && go mod tidy here"; exit 1; }
 
       - run: go test -race ./...
 

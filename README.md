@@ -67,7 +67,7 @@ Pick one:
   shasum -a 256 -c SHA256SUMS --ignore-missing
   ```
 
-- **Go** (1.25 or later):
+- **Go** (1.27.5 or later):
 
   ```sh
   go install github.com/Pantech-Dynamics/pantech-mcp/cmd/pantech-mcp@latest
@@ -91,13 +91,15 @@ or credentials file that other users can write, and an API URL that is not https
 
 | Area | Tools (★ = two-step: preview, then confirm) |
 |---|---|
-| Account | `whoami`, `list_regions`, `list_plans`, `list_images`, `estimate_price`, `get_usage`, `get_usage_by_resource`, `get_credit_balance`, `list_receipts`, `export_billing_focus` (a month as FinOps FOCUS rows) |
-| Instances | `list_instances`, `get_instance`, `create_instance` ★, `get_instance_order`, `start_instance`, `stop_instance`, `reboot_instance`, `resize_instance` ★, `rename_instance`, `rebuild_instance` ★, `restore_instance_snapshot` ★, `delete_instance` ★, `get_instance_metrics`, `get_instance_usage`, `get_instance_access` (who connected to SSH and RDP in the last 7 days), `get_instance_sizing` (what it costs, what it uses and whether its plan fits), `get_instance_activity` (what uses it right now), `list_instance_volumes`, `list_instance_snapshots`, `create_instance_snapshot` ★, `get_instance_dynamic_ip`, `set_instance_dynamic_ip` ★, `rotate_instance_dynamic_ip` ★, `disable_instance_dynamic_ip` ★, `get_remote_desktop` (Windows Server: address and user; a Windows VM is created, and its password chosen or reset, in the console) |
+| Account | `whoami`, `list_regions`, `list_plans`, `list_images` (the catalogue and your custom images), `estimate_price` (instances, storage, object storage, databases, load balancers, public IPs, DNS, Kubernetes, functions, optional VAT), `get_rate_card`, `get_usage`, `get_usage_by_resource`, `get_credit_balance`, `list_receipts`, `export_billing_focus` (a month as FinOps FOCUS rows) |
+| Instances | `list_instances`, `get_instance`, `create_instance` ★, `get_instance_order`, `start_instance`, `stop_instance`, `reboot_instance`, `resize_instance` ★, `rename_instance`, `rebuild_instance` ★, `restore_instance_snapshot` ★, `delete_instance` ★, `get_instance_metrics`, `get_instance_usage`, `get_instance_access` (who connected to SSH and RDP in the last 7 days), `get_instance_sizing` (what it costs, what it uses and whether its plan fits), `get_instance_activity` (what uses it right now), `list_instance_volumes`, `list_instance_snapshots`, `create_instance_snapshot` ★, `get_instance_dynamic_ip`, `set_instance_dynamic_ip` ★, `rotate_instance_dynamic_ip` ★, `disable_instance_dynamic_ip` ★, `get_remote_desktop` (Windows Server: address and user; a Windows VM is created, and its password chosen or reset, in the console). `create_instance` and `rebuild_instance` take a custom image (`image_id`) and first-boot cloud-init `user_data`; `create_instance` also takes a one-click app (`app_slug`, `app_settings`) |
+| Custom images and apps | `get_image`, `create_image` ★, `update_image`, `delete_image` ★, `list_apps`, `get_app`, `get_instance_app`, `open_instance_app_admin` ★ (no tool reveals an app's generated admin password: the user reads it once in the console) |
+| Tunnels | `list_tunnels`, `get_tunnel`, `get_tunnel_summary`, `create_tunnel` ★, `update_tunnel`, `delete_tunnel` ★, `list_tunnel_domains`, `add_tunnel_domain` ★, `verify_tunnel_domain`, `set_tunnel_domain_certificate` ★, `remove_tunnel_domain` ★, `list_tunnel_credentials`, `create_tunnel_credential` ★ (a one-time login code, never the long-lived secret), `revoke_tunnel_credential` ★ |
 | SSH | `list_ssh_keys`, `create_ssh_key` (public keys only), `delete_ssh_key` ★, `change_instance_ssh_key` ★, `open_ssh_access` ★, `get_ssh_access`, `revoke_ssh_access` |
-| Networking | `list_networks`, `create_network` ★, `delete_network` ★, `list_subnets`, `create_subnet`, `delete_subnet` ★, `list_firewall_rules`, `add_firewall_rule` ★, `delete_firewall_rule` ★, `list_public_ips`, `create_public_ip` ★, `attach_public_ip` ★, `detach_public_ip`, `delete_public_ip` ★, `list_port_forwarding_rules`, `create_port_forwarding_rule` ★, `delete_port_forwarding_rule` ★, `list_security_groups`, `create_security_group`, `update_security_group_rules` ★, `delete_security_group` ★, `list_load_balancers`, `create_load_balancer` ★, `update_load_balancer` ★, `delete_load_balancer` ★ |
+| Networking | `list_networks`, `create_network` ★, `delete_network` ★, `list_subnets`, `create_subnet`, `delete_subnet` ★, `list_firewall_rules`, `add_firewall_rule` ★, `delete_firewall_rule` ★, `list_public_ips`, `create_public_ip` ★, `attach_public_ip` ★, `detach_public_ip`, `delete_public_ip` ★, `list_port_forwarding_rules`, `create_port_forwarding_rule` ★, `delete_port_forwarding_rule` ★, `list_security_groups`, `create_security_group`, `update_security_group_rules` ★, `delete_security_group` ★, `list_load_balancers`, `create_load_balancer` ★, `update_load_balancer` ★, `delete_load_balancer` ★, `set_load_balancer_security` ★ (WAF, rate limits, IP lists, country rules, trusted proxies), `list_load_balancer_waf_events`, `get_ip_preset` |
 | Storage | `list_volumes`, `create_volume` ★, `attach_volume`, `detach_volume`, `resize_volume` ★, `delete_volume` ★, `get_volume_usage`, `list_snapshots`, `create_snapshot` ★, `restore_snapshot` ★, `delete_snapshot` ★, `get_snapshot_schedule`, `set_snapshot_schedule` ★ |
 | Object Storage | `get_object_storage`, `get_object_storage_usage`, `update_object_storage_settings` ★, `list_object_storage_keys`, `revoke_object_storage_key` ★, `list_buckets`, `list_shared_buckets`, `get_bucket`, `get_bucket_stats`, `create_bucket` ★, `update_bucket` ★, `empty_bucket` ★, `delete_bucket` ★, `list_bucket_objects`, `get_bucket_object_meta`, `set_bucket_object_visibility` ★, `restore_bucket_object_version`, `delete_bucket_objects` ★, `get_bucket_cors`, `set_bucket_cors` ★, `get_bucket_lifecycle`, `set_bucket_lifecycle` ★, `get_bucket_tags`, `set_bucket_tags` ★, `get_bucket_object_lock`, `set_bucket_object_lock` ★, `list_bucket_shares`, `create_bucket_share` ★, `revoke_bucket_share` ★, `list_bucket_notifications`, `create_bucket_notification`, `update_bucket_notification` ★, `delete_bucket_notification` ★, `list_bucket_domains`, `create_bucket_domain` ★, `update_bucket_domain` ★, `delete_bucket_domain` ★ |
-| Databases | `list_databases`, `get_database`, `create_database` ★, `get_database_order`, `start_database`, `stop_database`, `resize_database_storage` ★, `update_database_access_rules` ★, `list_database_snapshots`, `create_database_snapshot` ★, `delete_database` ★ |
+| Databases | `list_databases`, `get_database`, `create_database` ★, `get_database_order`, `start_database`, `stop_database`, `resize_database_storage` ★, `update_database_access_rules` ★, `list_database_snapshots`, `create_database_snapshot` ★, `delete_database` ★, `update_database_eviction_policy` ★ (Valkey) |
 | Kubernetes | `list_kubernetes_clusters`, `get_kubernetes_cluster`, `list_kubernetes_versions`, `create_kubernetes_cluster` ★, `resize_kubernetes_node_plan` ★, `start_kubernetes_cluster`, `stop_kubernetes_cluster`, `delete_kubernetes_cluster` ★, `list_node_pools`, `create_node_pool` ★, `scale_node_pool` ★, `delete_node_pool` ★, `list_kubernetes_addons`, `toggle_kubernetes_addon` ★, `list_cluster_nodes`, `list_cluster_workloads` |
 | Inside an instance | `get_instance_agent`, `enable_instance_agent` ★, `start_tools_session`, `run_in_instance`, `read_instance_file`, `write_instance_file`, `list_instance_dir`, `get_agent_tool_call`, `list_agent_sessions`, `get_agent_session`, `list_agent_session_events`, `end_agent_session`, `get_agent_session_report` |
 | Migrate | `list_cloud_providers`, `connect_cloud_account`, `list_cloud_connections`, `get_cloud_connection`, `set_cloud_role`, `set_cloud_federation`, `enroll_migrate_agent` ★, `revoke_migrate_agent`, `retry_cloud_connection`, `disconnect_cloud_account`, `scan_cloud_account` ★, `list_cloud_scans`, `get_cloud_scan`, `plan_migration`, `list_migrations`, `get_migration`, `update_migration_item`, `rename_migration`, `delete_migration` ★, `export_migration_terraform`, `invite_migration_people` ★, `create_migration_proposal` (the AI planner), `list_migration_proposals`, `get_migration_proposal`, `apply_migration_proposal` |
@@ -128,6 +130,46 @@ an AI app connected with **Manage and delete** access; the preview says so and s
 lost. Amounts are reported exactly (minor units converted to naira or dollars, never rounded);
 `estimate_price` and the next invoice in `get_credit_balance` are labelled as an estimate and a
 forecast.
+
+### Custom images, first-boot scripts and one-click apps
+
+Ask "make an image of web-1 so I can launch copies" (`create_image`), then "create three servers
+from that image" (`create_instance` with `image_id`). Before imaging, remove secrets and
+machine-specific files from the server (SSH host keys, tokens, `.env` files, shell history): the
+whole disk is copied into every server launched from it; the preview reminds you. A stored image is
+billed at the snapshot rate until you delete it.
+
+`user_data` is a cloud-init script (the text itself, at most 10 KiB, starting with `#cloud-config`
+or `#!`) that runs once on a new server's first boot, for example to install packages and start
+your app. Previews show only its kind, size and a short fingerprint, never its content, and the
+confirmation is bound to it, so it cannot change after you approved. Keep passwords and keys out
+of it: anyone who can log in as root can read it on the server.
+
+One-click apps (`list_apps`, then `create_instance` with `app_slug`) install a pinned, tested app
+on first boot. A `preseeded` app's generated admin password is never passed through this server:
+read it once in the console (the instance's App tab) and store it in a password manager. A
+`first_visitor` app makes whoever opens its admin page first the administrator, so the tool
+requires your own public address (`app_settings.admin_access_cidr`) and the page answers only it
+until you have made your account and run `open_instance_app_admin`.
+
+### Pantech Tunnel
+
+A tunnel gives a service on your own machine a public HTTPS address (`<name>.pfargotunnel.com`, or
+your own domain) without opening an inbound port. Ask "give my local app on port 3000 a public
+URL": the AI app reserves a tunnel (`create_tunnel`, the first one is free) and creates a
+credential (`create_tunnel_credential`). The credential is always a one-time login code valid for
+15 minutes: you run the login command on your own machine, which then holds the long-lived secret
+itself, so it never appears in the conversation. Then run the tunnel's `run_command`. Revoke a
+credential with `revoke_tunnel_credential` when a machine is retired.
+
+### Load balancer security
+
+`set_load_balancer_security` replaces an https appliance load balancer's whole security
+configuration (anything left out is switched off; the preview lists what is). The safe path: turn
+the WAF on in `detect` mode, look at `list_load_balancer_waf_events` for false positives, add
+`exclusions`, then switch to `block`. The WAF and country rules are a paid add-on billed per hour
+while on (the preview shows the rate); rate limits, IP lists, trusted proxies (such as Cloudflare)
+and managed ranges are free.
 
 `open_ssh_access` opens port 22 for 15 minutes to the address Pantech sees the request come from.
 Through the local server that is your own computer. Through the hosted server it is the address
@@ -256,14 +298,17 @@ is wrong or is being manipulated:
 - **No double changes.** A confirmed call sends an `Idempotency-Key` derived from its token, so a
   retried confirmation returns the original result instead of creating a second server.
 - **No secrets in the conversation.** Kubeconfigs, volume key credentials, instance consoles,
-  Kubernetes manifests, database passwords, webhook secrets, new S3 access key secrets, new function keys and function call logs are never exposed as tools (a test
+  Kubernetes manifests, database passwords, one-click apps' generated admin passwords, webhook secrets, new S3 access key secrets, new function keys, long-lived tunnel credential secrets and function call logs are never exposed as tools (a test
   fails if any tool calls those routes). Temporary SSH access returns only a host, a port and an
   expiry; webhook deliveries are listed without the endpoint's responses. `create_ssh_key` only
   imports public keys; `create_database` drops the generated password (set your own in the
-  console); webhook URLs are shown without query strings. Three values are returned on purpose,
+  console); webhook URLs are shown without query strings. Four values are returned on purpose,
   each only after a confirmed preview and only in the fenced data, never in a summary: a domain's
   auth code (`get_domain_auth_code`), a new registry token's secret (`create_registry_token`,
-  shown once) and an exportable certificate's private key (`export_certificate`). A private key
+  shown once), an exportable certificate's private key (`export_certificate`) and a tunnel
+  credential's one-time login code (`create_tunnel_credential`, valid 15 minutes). Cloud-init
+  `user_data` given to `create_instance` or `rebuild_instance` is sent to Pantech and never shown
+  back, even in the preview. A private key
   given to `import_certificate` or `reimport_certificate`, and a secret environment variable given
   to `deploy_function`, is sent to Pantech and never shown back.
 - **Account data is fenced.** Names, tags, descriptions and rules come back clearly labelled as

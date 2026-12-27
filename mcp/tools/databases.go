@@ -3,6 +3,8 @@ package tools
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	pantech "github.com/Pantech-Dynamics/pantech-go"
 )
@@ -15,16 +17,39 @@ type databaseInput struct {
 // conversation. The API generates one, which this tool does not return; the
 // user sets their own in the console.
 type createDatabaseInput struct {
-	Name          string   `json:"name" jsonschema:"1 to 255 characters, unique among your databases."`
-	Engine        string   `json:"engine" jsonschema:"postgresql, mysql or mariadb."`
-	Version       string   `json:"version" jsonschema:"A version line offered for the engine in the zone, e.g. 18 for PostgreSQL or 8.4 for MySQL."`
-	PlanSlug      string   `json:"plan_slug" jsonschema:"The size, from list_plans."`
-	ZoneID        string   `json:"zone_id" jsonschema:"The zone, e.g. af-abj-1 (standard) or af-abj-2 (VPC)."`
-	SubnetID      string   `json:"subnet_id,omitempty" jsonschema:"Required in a VPC zone: one of your subnets there."`
-	AccessRules   []string `json:"access_rules,omitempty" jsonschema:"The initial allow-list: IPv4 CIDRs with a prefix of /8 or longer, never 0.0.0.0/0."`
-	AdminUsername string   `json:"admin_username,omitempty" jsonschema:"The admin login's name: 3 to 32 lowercase letters, digits and underscores, starting with a letter."`
-	StorageGB     int      `json:"storage_gb,omitempty" jsonschema:"Data disk size in GB."`
+	Name           string   `json:"name" jsonschema:"1 to 255 characters, unique among your databases."`
+	Engine         string   `json:"engine" jsonschema:"postgresql, mysql, mariadb or valkey (an in-memory key-value store compatible with Redis clients, where enabled)."`
+	Version        string   `json:"version" jsonschema:"A version line offered for the engine in the zone, e.g. 18 for PostgreSQL or 8.4 for MySQL."`
+	PlanSlug       string   `json:"plan_slug" jsonschema:"The size, from list_plans."`
+	ZoneID         string   `json:"zone_id" jsonschema:"The zone, e.g. af-abj-1 (standard) or af-abj-2 (VPC)."`
+	SubnetID       string   `json:"subnet_id,omitempty" jsonschema:"Required in a VPC zone: one of your subnets there."`
+	AccessRules    []string `json:"access_rules,omitempty" jsonschema:"The initial allow-list: IPv4 CIDRs with a prefix of /8 or longer, never 0.0.0.0/0."`
+	AdminUsername  string   `json:"admin_username,omitempty" jsonschema:"The admin login's name: 3 to 32 lowercase letters, digits and underscores, starting with a letter."`
+	StorageGB      int      `json:"storage_gb,omitempty" jsonschema:"Data disk size in GB."`
+	EvictionPolicy string   `json:"eviction_policy,omitempty" jsonschema:"Valkey only: what happens when memory is full. noeviction (default: refuse writes; safest for queues and sessions), allkeys-lru (evict least recently used keys; right for a pure cache), volatile-lru, allkeys-lfu, volatile-lfu or volatile-ttl."`
 	Confirmation
+}
+
+type updateEvictionPolicyInput struct {
+	DatabaseID     string `json:"database_id" jsonschema:"A Valkey database's id, db_…"`
+	EvictionPolicy string `json:"eviction_policy" jsonschema:"noeviction, allkeys-lru, volatile-lru, allkeys-lfu, volatile-lfu or volatile-ttl."`
+	Confirmation
+}
+
+var evictionPolicies = []string{pantech.EvictionPolicyNoEviction, pantech.EvictionPolicyAllKeysLRU, pantech.EvictionPolicyVolatileLRU,
+	pantech.EvictionPolicyAllKeysLFU, pantech.EvictionPolicyVolatileLFU, pantech.EvictionPolicyVolatileTTL}
+
+func checkEvictionPolicy(engine, policy string) error {
+	if policy == "" {
+		return nil
+	}
+	if engine != pantech.DatabaseEngineValkey {
+		return errorf("eviction_policy is for valkey databases only.")
+	}
+	if !slices.Contains(evictionPolicies, policy) {
+		return errorf("eviction_policy must be one of %s.", strings.Join(evictionPolicies, ", "))
+	}
+	return nil
 }
 
 type updateDatabaseAccessRulesInput struct {
@@ -36,7 +61,7 @@ type updateDatabaseAccessRulesInput struct {
 func init() {
 	add(Spec{
 		Name: "list_databases", Title: "List databases",
-		Description: "List the organization's managed databases (PostgreSQL, MySQL, MariaDB) with their engine, version, hostname and state.",
+		Description: "List the organization's managed databases (PostgreSQL, MySQL, MariaDB, Valkey) with their engine, version, hostname and state.",
 		Risk:        Read, Idempotent: true,
 		Routes: []string{"GET /databases"},
 	}, func(ctx context.Context, c *Call, in listInput) (*Result, error) {
@@ -49,7 +74,7 @@ func init() {
 
 	add(Spec{
 		Name: "get_database", Title: "Get a database",
-		Description: "Get one managed database: engine, version, hostname, port, storage, access rules and state. Never returns passwords.",
+		Description: "Get one managed database: engine, version, hostname, port, storage, access rules and state; for Valkey also its eviction_policy and connection_uri (rediss://user@host:port/0, TLS only, without the password). Never returns passwords: the user adds theirs to the URI in their app's secret settings.",
 		Risk:        Read, Idempotent: true,
 		Routes: []string{"GET /databases/{database_id}"},
 	}, func(ctx context.Context, c *Call, in databaseInput) (*Result, error) {
@@ -65,10 +90,13 @@ func init() {
 
 	addConfirmed(Spec{
 		Name: "create_database", Title: "Create a database",
-		Description: "Create a single-node managed PostgreSQL, MySQL or MariaDB database. Paid first like an instance. The admin password is generated and is NOT returned here: the user sets or resets it in the console.",
+		Description: "Create a single-node managed PostgreSQL, MySQL, MariaDB or Valkey database. Paid first like an instance. The admin password is generated and is NOT returned here: the user sets or resets it in the console. For Valkey, choose eviction_policy by use: noeviction for queues and sessions (writes are refused when full rather than losing keys), allkeys-lru for a pure cache.",
 		Risk:        Cost,
 		Routes:      []string{"GET /plans", "GET /billing/credit", "POST /databases", "GET /database-orders/{order_id}", "GET /operations/{operation_id}"},
 	}, func(ctx context.Context, c *Call, in createDatabaseInput) (*Preview, error) {
+		if err := checkEvictionPolicy(in.Engine, in.EvictionPolicy); err != nil {
+			return nil, err
+		}
 		placement := placementOf(in.SubnetID, "")
 		plan, err := c.findPlan(ctx, in.PlanSlug, placement)
 		if err != nil {
@@ -80,11 +108,18 @@ func init() {
 			Warnings: []string{"The admin password is generated by Pantech and not shown here; the user sets their own in the console (Databases › the database › Reset password)."},
 			Data:     map[string]any{"request": in.request(), "plan": plan},
 		}
+		if in.Engine == pantech.DatabaseEngineValkey {
+			p.Action += fmt.Sprintf(" Eviction policy: %s.", arg(valueOr(in.EvictionPolicy, pantech.EvictionPolicyNoEviction)))
+			p.Warnings = append(p.Warnings, "Valkey has no SQL features, read replicas, standby, pooling or point-in-time recovery. Connections use TLS only (rediss://).")
+		}
 		if note := c.creditNote(ctx); note != "" {
 			p.Warnings = append(p.Warnings, note)
 		}
 		return p, nil
 	}, func(ctx context.Context, c *Call, in createDatabaseInput) (*Result, error) {
+		if err := checkEvictionPolicy(in.Engine, in.EvictionPolicy); err != nil {
+			return nil, err
+		}
 		// Decode only what is safe: a generated password in the response is dropped here.
 		var order struct {
 			OrderID    string `json:"order_id"`
@@ -160,7 +195,53 @@ func (in createDatabaseInput) request() pantech.CreateDatabaseRequest {
 	if in.StorageGB > 0 {
 		req.StorageGB = pantech.Ptr(in.StorageGB)
 	}
+	if in.EvictionPolicy != "" {
+		req.EvictionPolicy = pantech.Ptr(in.EvictionPolicy)
+	}
 	return req
+}
+
+func init() {
+	addConfirmed(Spec{
+		Name: "update_database_eviction_policy", Title: "Change a Valkey database's eviction policy",
+		Description: "Change what a Valkey database does when its memory is full, applied within about 10 minutes with no restart. Moving to an evicting policy (allkeys-*, volatile-*) lets Valkey delete keys to make room, which loses data an app may rely on (queues, sessions); noeviction refuses writes instead. Get the current policy with get_database.",
+		Risk:        Destructive, Destructive: true, Idempotent: true,
+		Routes: []string{"GET /databases/{database_id}", "PATCH /databases/{database_id}"},
+	}, func(ctx context.Context, c *Call, in updateEvictionPolicyInput) (*Preview, error) {
+		if err := checkIDs("database_id", in.DatabaseID); err != nil {
+			return nil, err
+		}
+		db, err := c.Client.Databases.Get(ctx, in.DatabaseID)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkEvictionPolicy(db.Engine, in.EvictionPolicy); err != nil {
+			return nil, err
+		}
+		if in.EvictionPolicy == "" {
+			return nil, errorf("eviction_policy is required.")
+		}
+		current := str(db.EvictionPolicy)
+		p := &Preview{
+			Action: fmt.Sprintf("Change the eviction policy of Valkey database %s from %s to %s.", db.ID, arg(valueOr(current, "(unknown)")), in.EvictionPolicy),
+			Data:   map[string]any{"database": db},
+		}
+		if in.EvictionPolicy != pantech.EvictionPolicyNoEviction {
+			p.Warnings = append(p.Warnings, "With an evicting policy, Valkey deletes keys when memory is full: do not use it for queues, sessions or anything that is not a cache.")
+		} else {
+			p.Warnings = append(p.Warnings, "With noeviction, writes that need memory are refused once memory is full: apps must handle those errors.")
+		}
+		return p, nil
+	}, func(ctx context.Context, c *Call, in updateEvictionPolicyInput) (*Result, error) {
+		if !slices.Contains(evictionPolicies, in.EvictionPolicy) {
+			return nil, errorf("eviction_policy must be one of %s.", strings.Join(evictionPolicies, ", "))
+		}
+		db, err := c.Client.Databases.Update(ctx, in.DatabaseID, pantech.UpdateDatabaseRequest{EvictionPolicy: pantech.Ptr(in.EvictionPolicy)}, c.writeOpts()...)
+		if err != nil {
+			return nil, err
+		}
+		return ok(fmt.Sprintf("Database %s's eviction policy is now %s; it reaches the server within about 10 minutes.", db.ID, arg(str(db.EvictionPolicy))), db)
+	})
 }
 
 func diffStrings(current, next []string) (added, removed []string) {

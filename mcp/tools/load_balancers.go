@@ -27,7 +27,8 @@ type createLoadBalancerInput struct {
 	CIDRList    []string `json:"cidr_list,omitempty" jsonschema:"Source IPv4 CIDRs allowed to connect (default: anywhere)."`
 	InstanceIDs []string `json:"instance_ids,omitempty" jsonschema:"Instances to spread traffic across."`
 	lbTLSInput
-	Protocol string `json:"protocol,omitempty" jsonschema:"tcp (default: traffic passes through unchanged) or https (appliance only: TLS ends on the load balancer with certificate_id, and instances get plain HTTP on private_port)."`
+	Protocol string           `json:"protocol,omitempty" jsonschema:"tcp (default: traffic passes through unchanged) or https (appliance only: TLS ends on the load balancer with certificate_id, and instances get plain HTTP on private_port)."`
+	Security *lbSecurityInput `json:"security,omitempty" jsonschema:"https appliance only: security settings from the start (WAF, rate limits, IP lists, country rules, trusted proxies, managed ranges), as in set_load_balancer_security. With the WAF on, the load balancer is built for it (at least 2 vCPUs, billed as such) plus the hourly WAF add-on."`
 	Confirmation
 }
 
@@ -93,6 +94,14 @@ func (in createLoadBalancerInput) check() error {
 	default:
 		return errorf("protocol must be tcp or https.")
 	}
+	if in.Security != nil {
+		if in.Protocol != "https" {
+			return errorf("security is for https appliance load balancers only: set kind appliance and protocol https.")
+		}
+		if err := in.Security.check(); err != nil {
+			return err
+		}
+	}
 	return in.lbTLSInput.check()
 }
 
@@ -106,6 +115,13 @@ func (in createLoadBalancerInput) body() (map[string]any, error) {
 		body["protocol"] = in.Protocol
 	}
 	in.lbTLSInput.fields(body)
+	if in.Security != nil {
+		sec, err := asMap(in.Security.request())
+		if err != nil {
+			return nil, err
+		}
+		body["security"] = sec
+	}
 	return body, nil
 }
 
@@ -174,7 +190,8 @@ func init() {
 		Name: "create_load_balancer", Title: "Create a load balancer",
 		Description: "Spread one port of a public address across instances. The port becomes reachable from the internet (limit it with cidr_list). With protocol https (appliance only), TLS ends on the load balancer with a Certificate Manager certificate and instances get plain HTTP. An appliance load balancer is a VM billed as such.",
 		Risk:        Cost,
-		Routes:      []string{"POST /load-balancers", "GET /operations/{operation_id}", "GET /billing/credit", "GET /plans", "POST /pricing/estimate", "GET /certificates/{certificate_id}"},
+		Routes: []string{"POST /load-balancers", "GET /operations/{operation_id}", "GET /billing/credit", "GET /plans", "POST /pricing/estimate",
+			"GET /certificates/{certificate_id}", "GET /pricing/rate-card"},
 	}, func(ctx context.Context, c *Call, in createLoadBalancerInput) (*Preview, error) {
 		if err := in.check(); err != nil {
 			return nil, err
@@ -194,8 +211,11 @@ func init() {
 			Warnings: c.tlsNotes(ctx, in.lbTLSInput),
 			Data:     map[string]any{"request": body},
 		}
-		if len(in.CIDRList) == 0 {
+		if len(in.CIDRList) == 0 && (in.Security == nil || len(in.Security.CIDRPresets) == 0) {
 			p.Warnings = append(p.Warnings, "No cidr_list: anyone on the internet can connect to the port.")
+		}
+		if in.Security != nil && in.Security.wafOn() {
+			p.Price += "; plus " + c.wafPrice(ctx) + ". With the WAF on, the appliance is built with at least 2 vCPUs"
 		}
 		return p, nil
 	}, func(ctx context.Context, c *Call, in createLoadBalancerInput) (*Result, error) {

@@ -11,7 +11,32 @@ type securityGroupRule struct {
 	Direction string `json:"direction" jsonschema:"ingress (into the instance) or egress (out of it)."`
 	Protocol  string `json:"protocol" jsonschema:"tcp, udp, icmp or all."`
 	PortRange string `json:"port_range,omitempty" jsonschema:"For tcp/udp: one port (22) or an inclusive range (8000-8100)."`
-	CIDR      string `json:"cidr" jsonschema:"One IPv4 CIDR: the source for ingress, the destination for egress, e.g. 203.0.113.4/32."`
+	CIDR      string `json:"cidr" jsonschema:"One IPv4 CIDR: the source for ingress, the destination for egress, e.g. 203.0.113.4/32. Empty with source_preset."`
+	// A managed source range set instead of a CIDR.
+	SourcePreset string `json:"source_preset,omitempty" jsonschema:"cloudflare: an ingress rule from Cloudflare's published ranges, kept current by Pantech (for servers that only Cloudflare should reach). Send it with an empty cidr; it is read back as one rule per range, each with source_preset set: send those back unchanged on a later change. At most 5 such rules a group. See get_ip_preset."`
+}
+
+func (r securityGroupRule) check(i int) error {
+	switch r.SourcePreset {
+	case "":
+		return nil
+	case "cloudflare":
+		if r.Direction != "ingress" {
+			return errorf("rules[%d]: source_preset is for ingress rules only.", i)
+		}
+		return nil
+	default:
+		return errorf("rules[%d]: source_preset must be cloudflare.", i)
+	}
+}
+
+func checkSGRules(rules []securityGroupRule) error {
+	for i, r := range rules {
+		if err := r.check(i); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type updateSecurityGroupRulesInput struct {
@@ -43,6 +68,9 @@ func init() {
 		if err := checkIDs("security_group_id", in.SecurityGroupID); err != nil {
 			return nil, err
 		}
+		if err := checkSGRules(in.Rules); err != nil {
+			return nil, err
+		}
 		sg, err := c.Client.SecurityGroups.Get(ctx, in.SecurityGroupID)
 		if err != nil {
 			return nil, err
@@ -57,12 +85,15 @@ func init() {
 			p.Warnings = append(p.Warnings, "Traffic the removed rules allowed will be dropped. Make sure the rule the user connects through (e.g. SSH on 22) is kept.")
 		}
 		for _, r := range in.Rules {
-			if r.Direction == "ingress" && isAnywhere(r.CIDR) {
+			if r.Direction == "ingress" && r.SourcePreset == "" && isAnywhere(r.CIDR) {
 				p.Warnings = append(p.Warnings, fmt.Sprintf("A new rule allows %s from the whole internet.", describeRange(r)))
 			}
 		}
 		return p, nil
 	}, func(ctx context.Context, c *Call, in updateSecurityGroupRulesInput) (*Result, error) {
+		if err := checkSGRules(in.Rules); err != nil {
+			return nil, err
+		}
 		acc, err := c.Client.SecurityGroups.ReplaceRules(ctx, in.SecurityGroupID, in.request(), c.writeOpts()...)
 		if err != nil {
 			return nil, err
@@ -74,7 +105,11 @@ func init() {
 func (in updateSecurityGroupRulesInput) request() pantech.ReplaceSecurityGroupRulesRequest {
 	rules := make([]pantech.SecurityGroupRule, 0, len(in.Rules))
 	for _, r := range in.Rules {
-		rules = append(rules, pantech.SecurityGroupRule{Direction: r.Direction, Protocol: r.Protocol, PortRange: r.PortRange, CIDR: r.CIDR})
+		rule := pantech.SecurityGroupRule{Direction: r.Direction, Protocol: r.Protocol, PortRange: r.PortRange, CIDR: r.CIDR}
+		if r.SourcePreset != "" {
+			rule.SourcePreset = pantech.Ptr(r.SourcePreset)
+		}
+		rules = append(rules, rule)
 	}
 	return pantech.ReplaceSecurityGroupRulesRequest{Rules: rules}
 }
@@ -86,10 +121,16 @@ func describeRange(r securityGroupRule) string {
 	return arg(r.Protocol) + " " + arg(r.PortRange)
 }
 
+// sameSGRule compares two rules by value, the preset included.
+func sameSGRule(a, b pantech.SecurityGroupRule) bool {
+	return a.Direction == b.Direction && a.Protocol == b.Protocol && a.PortRange == b.PortRange && a.CIDR == b.CIDR &&
+		str(a.SourcePreset) == str(b.SourcePreset)
+}
+
 func diffSGRules(current, next []pantech.SecurityGroupRule) (added, removed []pantech.SecurityGroupRule) {
 	in := func(list []pantech.SecurityGroupRule, r pantech.SecurityGroupRule) bool {
 		for _, x := range list {
-			if x == r {
+			if sameSGRule(x, r) {
 				return true
 			}
 		}
@@ -127,6 +168,9 @@ func init() {
 		Risk:        Write,
 		Routes:      []string{"POST /security-groups", "GET /operations/{operation_id}"},
 	}, func(ctx context.Context, c *Call, in createSecurityGroupInput) (*Result, error) {
+		if err := checkSGRules(in.Rules); err != nil {
+			return nil, err
+		}
 		rules := updateSecurityGroupRulesInput{Rules: in.Rules}.request().Rules
 		acc, err := c.Client.SecurityGroups.Create(ctx, pantech.CreateSecurityGroupRequest{Name: in.Name, Rules: &rules}, c.writeOpts()...)
 		if err != nil {

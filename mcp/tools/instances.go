@@ -29,7 +29,11 @@ type instanceInput struct {
 type createInstanceInput struct {
 	Name                 string            `json:"name" jsonschema:"1 to 255 lowercase letters, digits and hyphens, unique among your instances."`
 	PlanSlug             string            `json:"plan_slug" jsonschema:"The size, from list_plans."`
-	ImageSlug            string            `json:"image_slug" jsonschema:"The operating system, from list_images."`
+	ImageSlug            string            `json:"image_slug,omitempty" jsonschema:"The operating system, a slug from list_images. Give image_slug or image_id (not both); with app_slug leave both out to use the app's own image."`
+	ImageID              string            `json:"image_id,omitempty" jsonschema:"Instead of image_slug: one of the organization's custom images (cimg_… from list_images with visibility private), made in the same region, once its status is available."`
+	UserData             string            `json:"user_data,omitempty" jsonschema:"Optional cloud-init user data run once on the first boot: the text itself (not base64), at most 10240 bytes, starting with #cloud-config, #!, #cloud-boothook, ## template: jinja or Content-Type: multipart/mixed. Use it for setup (packages, files, commands). Never put passwords, keys or tokens in it: anyone who can log in to the server can read it. Not for Windows images or with app_slug."`
+	AppSlug              string            `json:"app_slug,omitempty" jsonschema:"Optional: install a one-click app from list_apps at first boot (its own image is used). Check get_app for its smallest plan and the app_settings it needs."`
+	AppSettings          *appSettingsInput `json:"app_settings,omitempty" jsonschema:"Settings for app_slug."`
 	SSHKeyID             string            `json:"ssh_key_id,omitempty" jsonschema:"An SSH key from list_ssh_keys, installed for the default user. Required: every image this tool creates signs in with a key."`
 	Region               string            `json:"region,omitempty" jsonschema:"A region code from list_regions, e.g. af-abj."`
 	SubnetID             string            `json:"subnet_id,omitempty" jsonschema:"Place the instance in this VPC subnet (private address only)."`
@@ -41,6 +45,16 @@ type createInstanceInput struct {
 	DynamicIPSchedule    string            `json:"dynamic_ip_schedule,omitempty" jsonschema:"Standard instances only: enable Dynamic IP (scheduled outbound IPv4 rotation) on creation. One of every_12_hours (+60%), daily (+50%), weekly (+40%) or monthly (+30%). Requires a custom security_group_id allowing nothing from the private network range."`
 	DynamicIPConnections string            `json:"dynamic_ip_connections,omitempty" jsonschema:"When dynamic_ip_schedule is set, how open outbound connections behave on rotation: keep (default: finish on the old address) or move (move at once)."`
 	Confirmation
+}
+
+// appSettingsInput are a one-click app's settings at create. No password: a
+// preseeded app's generated password is shown to the user once, in the
+// console, and never passes through this server.
+type appSettingsInput struct {
+	AdminEmail      string `json:"admin_email,omitempty" jsonschema:"The administrator's email address. Required when get_app says admin_email_required."`
+	Domain          string `json:"domain,omitempty" jsonschema:"Optional, for apps with domain_supported: the host name the app will be served at (point its DNS at the instance)."`
+	AdminAccessCIDR string `json:"admin_access_cidr,omitempty" jsonschema:"Required for first_visitor apps (whoever opens the admin page first becomes its administrator): the user's own public IPv4 address as a /32 (or a /16 to /32 range). The admin page and SSH answer only it until open_instance_app_admin. Ask the user for their address; never guess it."`
+	PublicIP        bool   `json:"public_ip,omitempty" jsonschema:"In a VPC subnet only: give the instance a static public address once it runs (billed), with subnet rules for the app's ports."`
 }
 
 type resizeInstanceInput struct {
@@ -97,34 +111,40 @@ func init() {
 
 	addConfirmed(Spec{
 		Name: "create_instance", Title: "Create an instance",
-		Description: "Create a virtual server. It is paid first: the initial payment is taken from credit (or the saved card), then it is provisioned. Waits up to a minute, then returns the order and operation ids. A Windows Server image (os_family windows in list_images) cannot be created here: its password is typed by the user in the console.",
+		Description: "Create a virtual server from a catalogue image (image_slug), one of the organization's custom images (image_id) or a one-click app (app_slug), optionally with first-boot cloud-init user_data. It is paid first: the initial payment is taken from credit (or the saved card), then it is provisioned. Waits up to a minute, then returns the order and operation ids. A Windows Server image (os_family windows in list_images) cannot be created here: its password is typed by the user in the console. A preseeded app's generated admin password is never returned here: the user reads it once in the console.",
 		Risk:        Cost,
-		Routes:      []string{"GET /plans", "GET /images", "GET /billing/credit", "POST /instances", "GET /instance-orders/{order_id}", "GET /operations/{operation_id}"},
+		Routes: []string{"GET /plans", "GET /images", "GET /images/{image_id}", "GET /apps/{slug}", "GET /billing/credit", "POST /instances",
+			"GET /instance-orders/{order_id}", "GET /operations/{operation_id}"},
 	}, func(ctx context.Context, c *Call, in createInstanceInput) (*Preview, error) {
+		if err := in.checkSource(); err != nil {
+			return nil, err
+		}
 		placement := placementOf(in.SubnetID, in.NetworkID)
 		plan, err := c.findPlan(ctx, in.PlanSlug, placement)
 		if err != nil {
 			return nil, err
 		}
-		img, err := c.findImage(ctx, in.ImageSlug)
+		src, err := c.instanceSource(ctx, in, plan)
 		if err != nil {
-			return nil, err
-		}
-		if img == nil {
-			return nil, errorf("There is no image %s. Call list_images for the image slugs.", arg(in.ImageSlug))
-		}
-		if err := checkImageAccess(img, in); err != nil {
 			return nil, err
 		}
 		dipPct, dipConns, err := checkCreateDynamicIP(in)
 		if err != nil {
 			return nil, err
 		}
+		data := map[string]any{"request": in.requestView(), "plan": plan, "agent": in.Agent}
+		for k, v := range src.data {
+			data[k] = v
+		}
 		p := &Preview{
-			Action: fmt.Sprintf("Create a new %s instance on plan %s (%d vCPU, %d MB memory, %d GB disk) with image %s.",
-				placement, plan.Slug, plan.VCPU, plan.MemoryMB, plan.DiskGB, arg(in.ImageSlug)),
-			Price: planPrice(plan),
-			Data:  map[string]any{"request": in.request(), "plan": plan, "agent": in.Agent},
+			Action: fmt.Sprintf("Create a new %s instance on plan %s (%d vCPU, %d MB memory, %d GB disk) with %s.",
+				placement, plan.Slug, plan.VCPU, plan.MemoryMB, plan.DiskGB, src.what),
+			Price:    planPrice(plan),
+			Warnings: src.warnings,
+			Data:     data,
+		}
+		if in.UserData != "" {
+			p.Action += fmt.Sprintf(" First-boot user data (%s, %d bytes) runs once when it starts.", userDataKind(in.UserData), len(in.UserData))
 		}
 		if in.Agent {
 			p.Action += " The Pantech agent is installed at first boot, so an AI app can work in it through a tools session."
@@ -146,6 +166,9 @@ func init() {
 		}
 		return p, nil
 	}, func(ctx context.Context, c *Call, in createInstanceInput) (*Result, error) {
+		if err := in.checkSource(); err != nil {
+			return nil, err
+		}
 		if _, _, err := checkCreateDynamicIP(in); err != nil {
 			return nil, err
 		}
@@ -334,6 +357,31 @@ func (c *Call) createInstance(ctx context.Context, in createInstanceInput) (*pan
 
 func (in createInstanceInput) request() pantech.CreateInstanceRequest {
 	req := pantech.CreateInstanceRequest{Name: in.Name, PlanSlug: in.PlanSlug, ImageSlug: in.ImageSlug, SSHKeyID: in.SSHKeyID}
+	if in.ImageID != "" {
+		req.ImageID = pantech.Ptr(in.ImageID)
+	}
+	if in.UserData != "" {
+		req.UserData = pantech.Ptr(in.UserData)
+	}
+	if in.AppSlug != "" {
+		req.AppSlug = pantech.Ptr(in.AppSlug)
+		if s := in.AppSettings; s != nil {
+			as := &pantech.AppSettings{}
+			if s.AdminEmail != "" {
+				as.AdminEmail = pantech.Ptr(s.AdminEmail)
+			}
+			if s.Domain != "" {
+				as.Domain = pantech.Ptr(s.Domain)
+			}
+			if s.AdminAccessCIDR != "" {
+				as.AdminAccessCIDR = pantech.Ptr(s.AdminAccessCIDR)
+			}
+			if s.PublicIP {
+				as.PublicIP = pantech.Ptr(true)
+			}
+			req.AppSettings = as
+		}
+	}
 	if in.Region != "" {
 		req.Region = pantech.Ptr(in.Region)
 	}
@@ -459,6 +507,8 @@ const deleteAccessNote = `This AI app needs "Manage and delete" access for this:
 type rebuildInstanceInput struct {
 	InstanceID string `json:"instance_id" jsonschema:"The instance's id."`
 	ImageSlug  string `json:"image_slug,omitempty" jsonschema:"The operating system to install, from list_images. Default: the instance's current image."`
+	ImageID    string `json:"image_id,omitempty" jsonschema:"Instead of image_slug: one of the organization's custom images (cimg_…, in the instance's region)."`
+	UserData   string `json:"user_data,omitempty" jsonschema:"Optional new cloud-init user data run on the reinstalled disk's first boot, with the same rules as in create_instance (at most 10240 bytes, the text itself, starting with #cloud-config or #!). Never put passwords, keys or tokens in it."`
 	Confirmation
 }
 
@@ -493,11 +543,11 @@ type orderInput struct {
 func init() {
 	addConfirmed(Spec{
 		Name: "rebuild_instance", Title: "Rebuild an instance",
-		Description: "Reinstall an instance's operating system, from image_slug or its current image. EVERYTHING on the root disk is erased; attached volumes, addresses and the plan are kept. Suggest create_instance_snapshot first. Needs an AI app connected with Manage and delete access.",
+		Description: "Reinstall an instance's operating system, from image_slug, a custom image (image_id) or its current image, optionally with new first-boot user_data. EVERYTHING on the root disk is erased; attached volumes, addresses and the plan are kept. Suggest create_instance_snapshot first. Needs an AI app connected with Manage and delete access.",
 		Risk:        Destructive, Destructive: true,
-		Routes: []string{"GET /instances/{instance_id}", "POST /instances/{instance_id}/rebuild", "GET /operations/{operation_id}"},
+		Routes: []string{"GET /instances/{instance_id}", "GET /images/{image_id}", "POST /instances/{instance_id}/rebuild", "GET /operations/{operation_id}"},
 	}, func(ctx context.Context, c *Call, in rebuildInstanceInput) (*Preview, error) {
-		if err := checkIDs("instance_id", in.InstanceID); err != nil {
+		if err := in.check(); err != nil {
 			return nil, err
 		}
 		vm, err := c.Client.Instances.Get(ctx, in.InstanceID)
@@ -508,18 +558,46 @@ func init() {
 		if image == "" {
 			image = str(vm.ImageSlug)
 		}
+		data := map[string]any{"instance": vm, "image_slug": image}
+		var warnings []string
+		if in.ImageID != "" {
+			img, err := c.Client.Images.Get(ctx, in.ImageID)
+			if err != nil {
+				return nil, err
+			}
+			image = img.ID
+			data["image"] = img
+			delete(data, "image_slug")
+			if img.Status != nil && *img.Status != pantech.ImageStatusAvailable {
+				warnings = append(warnings, fmt.Sprintf("Custom image %s is %s, not available: Pantech refuses it until it is.", img.ID, arg(*img.Status)))
+			}
+		}
+		action := fmt.Sprintf("Erase the root disk of instance %s and reinstall it with image %s. All data on the root disk is permanently lost; attached volumes, addresses and the plan are kept.", vm.ID, arg(valueOr(image, "(its current image)")))
+		if in.UserData != "" {
+			action += fmt.Sprintf(" New first-boot user data (%s, %d bytes) runs once when it starts.", userDataKind(in.UserData), len(in.UserData))
+			data["user_data"] = userDataSummary(in.UserData)
+		}
 		return &Preview{
-			Action: fmt.Sprintf("Erase the root disk of instance %s and reinstall it with image %s. All data on the root disk is permanently lost; attached volumes, addresses and the plan are kept.", vm.ID, arg(valueOr(image, "(its current image)"))),
-			Warnings: []string{
+			Action: action,
+			Warnings: append(warnings,
 				"Data loss: files, databases and settings on the root disk cannot be recovered afterwards. Take a snapshot first (create_instance_snapshot) if anything may be needed.",
 				deleteAccessNote,
-			},
-			Data: map[string]any{"instance": vm, "image_slug": image},
+			),
+			Data: data,
 		}, nil
 	}, func(ctx context.Context, c *Call, in rebuildInstanceInput) (*Result, error) {
+		if err := in.check(); err != nil {
+			return nil, err
+		}
 		req := pantech.RebuildRequest{}
 		if in.ImageSlug != "" {
 			req.ImageSlug = pantech.Ptr(in.ImageSlug)
+		}
+		if in.ImageID != "" {
+			req.ImageID = pantech.Ptr(in.ImageID)
+		}
+		if in.UserData != "" {
+			req.UserData = pantech.Ptr(in.UserData)
 		}
 		acc, err := c.Client.Instances.Rebuild(ctx, in.InstanceID, req, c.writeOpts()...)
 		if err != nil {
