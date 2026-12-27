@@ -5,6 +5,8 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 
 ## Unreleased
 
+- `deploy_function` accepts `go1.27` (Go 1.27). `go1.25` still works but is deprecated.
+
 ## v0.16.0 — 2026-12-27
 
 ### Added
