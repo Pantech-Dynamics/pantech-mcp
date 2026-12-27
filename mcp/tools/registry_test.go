@@ -13,7 +13,7 @@ import (
 var wantRisk = map[string]Risk{
 	// v0.16.0
 	"get_image": Read, "create_image": Cost, "update_image": Write, "delete_image": Destructive,
-	"list_apps": Read, "get_app": Read, "get_instance_app": Read, "open_instance_app_admin": Exposure,
+	"list_apps": Read, "get_app": Read, "get_instance_app": Read, "open_instance_app_admin": Exposure, "add_app_subnet_rules": Exposure,
 	"update_database_eviction_policy": Destructive,
 	"list_tunnels":                    Read, "get_tunnel": Read, "get_tunnel_summary": Read, "create_tunnel": Cost, "update_tunnel": Write,
 	"delete_tunnel": Destructive, "list_tunnel_domains": Read, "add_tunnel_domain": Exposure, "verify_tunnel_domain": Write,

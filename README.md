@@ -93,7 +93,7 @@ or credentials file that other users can write, and an API URL that is not https
 |---|---|
 | Account | `whoami`, `list_regions`, `list_plans`, `list_images` (the catalogue and your custom images), `estimate_price` (instances, storage, object storage, databases, load balancers, public IPs, DNS, Kubernetes, functions, optional VAT), `get_rate_card`, `get_usage`, `get_usage_by_resource`, `get_credit_balance`, `list_receipts`, `export_billing_focus` (a month as FinOps FOCUS rows) |
 | Instances | `list_instances`, `get_instance`, `create_instance` ★, `get_instance_order`, `start_instance`, `stop_instance`, `reboot_instance`, `resize_instance` ★, `rename_instance`, `rebuild_instance` ★, `restore_instance_snapshot` ★, `delete_instance` ★, `get_instance_metrics`, `get_instance_usage`, `get_instance_access` (who connected to SSH and RDP in the last 7 days), `get_instance_sizing` (what it costs, what it uses and whether its plan fits), `get_instance_activity` (what uses it right now), `list_instance_volumes`, `list_instance_snapshots`, `create_instance_snapshot` ★, `get_instance_dynamic_ip`, `set_instance_dynamic_ip` ★, `rotate_instance_dynamic_ip` ★, `disable_instance_dynamic_ip` ★, `get_remote_desktop` (Windows Server: address and user; a Windows VM is created, and its password chosen or reset, in the console). `create_instance` and `rebuild_instance` take a custom image (`image_id`) and first-boot cloud-init `user_data`; `create_instance` also takes a one-click app (`app_slug`, `app_settings`) |
-| Custom images and apps | `get_image`, `create_image` ★, `update_image`, `delete_image` ★, `list_apps`, `get_app`, `get_instance_app`, `open_instance_app_admin` ★ (no tool reveals an app's generated admin password: the user reads it once in the console) |
+| Custom images and apps | `get_image`, `create_image` ★, `update_image`, `delete_image` ★, `list_apps`, `get_app`, `get_instance_app`, `open_instance_app_admin` ★, `add_app_subnet_rules` ★ (no tool reveals an app's generated admin password: the user reads it once in the console) |
 | Tunnels | `list_tunnels`, `get_tunnel`, `get_tunnel_summary`, `create_tunnel` ★, `update_tunnel`, `delete_tunnel` ★, `list_tunnel_domains`, `add_tunnel_domain` ★, `verify_tunnel_domain`, `set_tunnel_domain_certificate` ★, `remove_tunnel_domain` ★, `list_tunnel_credentials`, `create_tunnel_credential` ★ (a one-time login code, never the long-lived secret), `revoke_tunnel_credential` ★ |
 | SSH | `list_ssh_keys`, `create_ssh_key` (public keys only), `delete_ssh_key` ★, `change_instance_ssh_key` ★, `open_ssh_access` ★, `get_ssh_access`, `revoke_ssh_access` |
 | Networking | `list_networks`, `create_network` ★, `delete_network` ★, `list_subnets`, `create_subnet`, `delete_subnet` ★, `list_firewall_rules`, `add_firewall_rule` ★, `delete_firewall_rule` ★, `list_public_ips`, `create_public_ip` ★, `attach_public_ip` ★, `detach_public_ip`, `delete_public_ip` ★, `list_port_forwarding_rules`, `create_port_forwarding_rule` ★, `delete_port_forwarding_rule` ★, `list_security_groups`, `create_security_group`, `update_security_group_rules` ★, `delete_security_group` ★, `list_load_balancers`, `create_load_balancer` ★, `update_load_balancer` ★, `delete_load_balancer` ★, `set_load_balancer_security` ★ (WAF, rate limits, IP lists, country rules, trusted proxies), `list_load_balancer_waf_events`, `get_ip_preset` |
@@ -151,6 +151,15 @@ read it once in the console (the instance's App tab) and store it in a password 
 `first_visitor` app makes whoever opens its admin page first the administrator, so the tool
 requires your own public address (`app_settings.admin_access_cidr`) and the page answers only it
 until you have made your account and run `open_instance_app_admin`.
+
+In a VPC subnet the firewall rules belong to the subnet, and a subnet rule admits traffic to
+every server in the subnet, not only the app's. So Pantech never changes them by itself, and the
+app is unreachable from the internet until they exist. `get_instance_app` lists the rules the app
+needs (`required_subnet_rules`) and which are already in place. Safest first: put the app in a
+subnet of its own, add narrower rules with `add_firewall_rule`, or ask for `add_app_subnet_rules`,
+which adds exactly the missing rules. It only runs with `acknowledge_subnet_wide: true`, which
+the AI app must pass explicitly after you have seen the rules and agreed, and its preview spells
+out the effect on your other servers before you confirm.
 
 ### Pantech Tunnel
 

@@ -19,6 +19,12 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 - One-click apps: `list_apps`, `get_app`, `get_instance_app` and `open_instance_app_admin` ★. A `first_visitor`
   app needs the user's own public address (`app_settings.admin_access_cidr`). No tool reveals an app's
   generated admin password: the route is excluded, and the user reads the password once in the console.
+- `add_app_subnet_rules` ★ adds the subnet rules a one-click app in a VPC subnet still needs. It requires an
+  explicit `acknowledge_subnet_wide: true` (never defaulted; false is refused before anything is read), and its
+  preview lists each rule and explains that a subnet rule admits traffic to every server in the subnet.
+  `get_instance_app` explains `required_subnet_rules` and `subnet_access`; `open_instance_app_admin` works for an
+  app in a VPC (no subnet rule changes); `delete_instance` says that a VPC app instance with a public IP releases
+  the address first and is deleted about a minute later. `verify_tunnel_domain` explains `TUNNEL_DOMAIN_TAKEN`.
 - Managed Valkey: `create_database` takes `engine: valkey` and `eviction_policy`; `get_database` shows the
   eviction policy and `connection_uri` (without a password); `update_database_eviction_policy` ★.
 - Pantech Tunnel: `list_tunnels`, `get_tunnel`, `get_tunnel_summary`, `create_tunnel` ★ (priced from the tunnel

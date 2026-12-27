@@ -1,7 +1,9 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -299,5 +301,147 @@ func TestEndToEndIAMActionsShowDestructive(t *testing.T) {
 	res, text := call(t, cs, "list_iam_actions", nil)
 	if res.IsError || !strings.Contains(text, "destructive") {
 		t.Fatalf("list_iam_actions: %s", text)
+	}
+}
+
+// A one-click app in a VPC subnet: Pantech never changes the subnet's rules
+// by itself; the app lists what it needs.
+const vpcAppJSON = `{"instance_id":"vm_vpc","app_slug":"wordpress","app_name":"WordPress","app_version":"6.9","admin_mode":"first_visitor",
+"admin_username":null,"admin_email":null,"domain":null,"url":null,"password_available":false,"password_shown":false,
+"admin_access_cidr":"198.51.100.7/32","admin_open":false,"firewall_managed":false,"public_ip_state":"requested",
+"ports":[],"install_minutes":5,"docs_url":null,"instance_state":"running","subnet_id":"sub_1","subnet_access":"not_configured",
+"required_subnet_rules":[{"number":null,"direction":"ingress","protocol":"tcp","port_start":22,"port_end":22,"source":"198.51.100.7/32","action":"allow","purpose":"SSH","present":true},
+{"number":5000,"direction":"ingress","protocol":"tcp","port_start":443,"port_end":443,"source":"0.0.0.0/0","action":"allow","purpose":"Web","present":false}],
+"added_subnet_rule_ids":[]}`
+
+const vpcAppConfiguredJSON = `{"instance_id":"vm_vpc","app_slug":"wordpress","app_name":"WordPress","app_version":"6.9","admin_mode":"first_visitor",
+"admin_access_cidr":"198.51.100.7/32","admin_open":false,"firewall_managed":false,"public_ip_state":"requested","ports":[],
+"subnet_id":"sub_1","subnet_access":"configured_by_customer",
+"required_subnet_rules":[{"number":null,"direction":"ingress","protocol":"tcp","port_start":443,"port_end":443,"source":"0.0.0.0/0","action":"allow","purpose":"Web","present":true}],
+"added_subnet_rule_ids":["fwr_9"]}`
+
+func TestGetInstanceAppInAVPCExplainsTheSubnetRules(t *testing.T) {
+	_, srv := newFakeAPI(t)
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	res, text := call(t, cs, "get_instance_app", map[string]any{"instance_id": "vm_vpc"})
+	if res.IsError {
+		t.Fatal(text)
+	}
+	for _, want := range []string{"does not admit 1 rule", "every server in the subnet", "add_app_subnet_rules", "required_subnet_rules", `"present":false`} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("lacks %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestAddAppSubnetRulesNeedsAnExplicitAcknowledgement(t *testing.T) {
+	api, srv := newFakeAPI(t)
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	list, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, tool := range list.Tools {
+		if tool.Name != "add_app_subnet_rules" {
+			continue
+		}
+		found = true
+		raw, _ := json.Marshal(tool.InputSchema)
+		var s struct {
+			Required   []string                   `json:"required"`
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		_ = json.Unmarshal(raw, &s)
+		if !slices.Contains(s.Required, "acknowledge_subnet_wide") || strings.Contains(string(s.Properties["acknowledge_subnet_wide"]), `"default"`) {
+			t.Fatalf("acknowledge_subnet_wide must be required with no default: %s", raw)
+		}
+		if tool.Annotations == nil || tool.Annotations.DestructiveHint == nil || !*tool.Annotations.DestructiveHint || tool.Annotations.ReadOnlyHint {
+			t.Fatalf("annotations %+v", tool.Annotations)
+		}
+	}
+	if !found {
+		t.Fatal("add_app_subnet_rules is not listed")
+	}
+	// Left out, the schema refuses the call: it is required, never defaulted.
+	res, text := call(t, cs, "add_app_subnet_rules", map[string]any{"instance_id": "vm_vpc"})
+	if !res.IsError || !strings.Contains(text, "acknowledge_subnet_wide") {
+		t.Fatalf("missing acknowledgement: %s", text)
+	}
+	// False is refused before anything is read or written.
+	api.reset()
+	res, text = call(t, cs, "add_app_subnet_rules", map[string]any{"instance_id": "vm_vpc", "acknowledge_subnet_wide": false})
+	if !res.IsError || !strings.Contains(text, "must be true") || !strings.Contains(text, "EVERY server in the subnet") || len(api.all()) != 0 {
+		t.Fatalf("false acknowledgement (%d calls): %s", len(api.all()), text)
+	}
+	// A token for false cannot exist, and a forged one is refused.
+	res, text = call(t, cs, "add_app_subnet_rules", map[string]any{"instance_id": "vm_vpc", "acknowledge_subnet_wide": false, "confirmation_token": "forged"})
+	if !res.IsError && strings.Contains(text, "rules were added") {
+		t.Fatalf("forged: %s", text)
+	}
+	if n := len(api.calls("POST", "/instances/vm_vpc/app/subnet-rules")); n != 0 {
+		t.Fatalf("%d writes without consent", n)
+	}
+}
+
+func TestAddAppSubnetRulesPreviewsTheSubnetWideEffect(t *testing.T) {
+	api, srv := newFakeAPI(t)
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	res, preview, text := confirm(t, api, cs, "add_app_subnet_rules", map[string]any{"instance_id": "vm_vpc", "acknowledge_subnet_wide": true})
+	if res.IsError {
+		t.Fatal(text)
+	}
+	for _, want := range []string{"Add 1 allow rule to VPC subnet", "tcp port 443", "EVERY server in the subnet", "whole internet", "subnet of its own", "removed when the instance is deleted"} {
+		if !strings.Contains(preview, want) {
+			t.Fatalf("preview lacks %q:\n%s", want, preview)
+		}
+	}
+	calls := api.calls("POST", "/instances/vm_vpc/app/subnet-rules")
+	if len(calls) != 1 || calls[0].Body != `{"acknowledge_subnet_wide":true}` || calls[0].IdempotencyKey == "" {
+		t.Fatalf("calls %+v", calls)
+	}
+	if !strings.Contains(text, "fwr_9") || !strings.Contains(text, "were added") {
+		t.Fatalf("result:\n%s", text)
+	}
+	// Nothing missing: refused in the preview, with nothing written.
+	api.reset()
+	res, text = call(t, cs, "add_app_subnet_rules", map[string]any{"instance_id": "vm_vpc_done", "acknowledge_subnet_wide": true})
+	if !res.IsError || !strings.Contains(text, "Nothing to add") {
+		t.Fatalf("nothing to add: %s", text)
+	}
+	// Outside a VPC: refused in the preview.
+	res, text = call(t, cs, "add_app_subnet_rules", map[string]any{"instance_id": "vm_1", "acknowledge_subnet_wide": true})
+	if !res.IsError || !strings.Contains(text, "not in a VPC subnet") {
+		t.Fatalf("not in a VPC: %s", text)
+	}
+	for _, r := range api.all() {
+		if r.Method != "GET" {
+			t.Fatalf("wrote %s %s", r.Method, r.Path)
+		}
+	}
+}
+
+func TestOpenAppAdminInAVPCChangesNoSubnetRule(t *testing.T) {
+	api, srv := newFakeAPI(t)
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	api.reset()
+	res, preview := call(t, cs, "open_instance_app_admin", map[string]any{"instance_id": "vm_vpc"})
+	if res.IsError || !strings.Contains(preview, "No subnet rule changes") || !strings.Contains(preview, "add_app_subnet_rules") {
+		t.Fatalf("preview:\n%s", preview)
+	}
+}
+
+func TestDeleteVPCAppInstanceSaysTheAddressGoesFirst(t *testing.T) {
+	api, srv := newFakeAPI(t)
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	res, preview, text := confirm(t, api, cs, "delete_instance", map[string]any{"instance_id": "vm_vpc"})
+	if res.IsError {
+		t.Fatal(text)
+	}
+	if !strings.Contains(preview, "releases that address first") || strings.Contains(preview, "the delete is refused") {
+		t.Fatalf("preview:\n%s", preview)
+	}
+	if !strings.Contains(text, "was released") || !strings.Contains(text, "about a minute later") || strings.Contains(text, "instance vm_vpc deleted") {
+		t.Fatalf("result:\n%s", text)
 	}
 }

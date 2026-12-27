@@ -333,7 +333,7 @@ func init() {
 
 	add(Spec{
 		Name: "verify_tunnel_domain", Title: "Check a tunnel domain's DNS records",
-		Description: "Check a tunnel custom domain's DNS records now, instead of waiting for the automatic check (every 5 minutes, for up to 72 hours). Records not found yet are refused with TUNNEL_DOMAIN_NOT_VERIFIED: DNS changes can take a few minutes to be seen.",
+		Description: "Check a tunnel custom domain's DNS records now, instead of waiting for the automatic check (every 5 minutes, for up to 72 hours). Records not found yet are refused with TUNNEL_DOMAIN_NOT_VERIFIED: DNS changes can take a few minutes to be seen. TUNNEL_DOMAIN_TAKEN means the host name is verified on another tunnel, so this domain cannot serve it: the user removes it from the other tunnel first, or removes this domain.",
 		Risk:        Write, Idempotent: true,
 		Routes: []string{"POST /tunnels/{tunnel_id}/domains/{tunnel_domain_id}/verify"},
 	}, func(ctx context.Context, c *Call, in tunnelDomainInput) (*Result, error) {

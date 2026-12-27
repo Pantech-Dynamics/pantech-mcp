@@ -271,10 +271,10 @@ func init() {
 
 	addConfirmed(Spec{
 		Name: "delete_instance", Title: "Delete an instance",
-		Description: "Delete an instance and its root disk; this cannot be undone. Attached volumes are detached and kept, not deleted. Needs an AI app connected with Manage and delete access.",
+		Description: "Delete an instance and its root disk; this cannot be undone. Attached volumes are detached and kept, not deleted. A one-click app instance in a VPC that Pantech gave a public IP is deleted in two steps: the operation releases that address, and the instance itself is deleted automatically about a minute later (check with get_instance). Needs an AI app connected with Manage and delete access.",
 		Risk:        Destructive, Destructive: true, Idempotent: true,
 		Routes: []string{"GET /instances/{instance_id}", "GET /instances/{instance_id}/volumes", "GET /public-ips",
-			"GET /public-ips/{public_ip_id}/port-forwarding-rules", "DELETE /instances/{instance_id}", "GET /operations/{operation_id}"},
+			"GET /public-ips/{public_ip_id}/port-forwarding-rules", "GET /instances/{instance_id}/app", "DELETE /instances/{instance_id}", "GET /operations/{operation_id}"},
 	}, func(ctx context.Context, c *Call, in deleteInstanceInput) (*Preview, error) {
 		if err := checkIDs("instance_id", in.InstanceID); err != nil {
 			return nil, err
@@ -295,7 +295,15 @@ func init() {
 		if vm.DeletionProtection {
 			p.Warnings = append(p.Warnings, "Deletion protection is on: the API will refuse until it is turned off in the console.")
 		}
-		if blocking := c.publicIPsBlocking(ctx, vm.ID); len(blocking) > 0 {
+		appIP := false
+		if vm.SubnetID != nil && *vm.SubnetID != "" {
+			// Only a one-click app instance answers; any error means no app.
+			if app, err := c.Client.Instances.GetApp(ctx, vm.ID); err == nil && app.PublicIPState != "" && app.PublicIPState != "none" {
+				appIP = true
+				p.Warnings = append(p.Warnings, "This one-click app instance has the public IP Pantech attached for it in its VPC: the delete releases that address first, and the instance itself is deleted automatically about a minute later. The app's subnet rules added at the user's request go with it.")
+			}
+		}
+		if blocking := c.publicIPsBlocking(ctx, vm.ID); len(blocking) > 0 && !appIP {
 			p.Warnings = append(p.Warnings, fmt.Sprintf("Public IP %s points at it: release it or delete the port forwarding rules that point at this instance first, or the delete is refused.", strings.Join(blocking, ", ")))
 		}
 		return p, nil
@@ -304,7 +312,18 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
-		return c.finish(ctx, acc, fmt.Sprintf("instance %s deleted", in.InstanceID))
+		res, err := c.finish(ctx, acc, fmt.Sprintf("instance %s deleted", in.InstanceID))
+		if err != nil {
+			return nil, err
+		}
+		// A VPC app instance: the operation released its address; the
+		// platform deletes the instance about a minute later.
+		if data, ok := res.Data.(map[string]any); ok {
+			if op, ok := data["operation"].(*pantech.Operation); ok && (op.ResourceType == "public_ip" || op.Kind == "delete_public_ip") {
+				res.Text = fmt.Sprintf("The public IP Pantech attached for the app on instance %s was released (operation %s %s). The instance itself is deleted automatically about a minute later; check with get_instance.", in.InstanceID, acc.OperationID, op.Status)
+			}
+		}
+		return res, nil
 	})
 
 	addConfirmed(Spec{

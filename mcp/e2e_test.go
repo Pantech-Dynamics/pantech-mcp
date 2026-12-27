@@ -124,8 +124,20 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, v)
 	}
 	switch {
+	case r.Method == "GET" && path == "/operations/op_release":
+		reply(200, fmt.Sprintf(`{"id":"op_release","status":%q,"kind":"delete_public_ip","resource_type":"public_ip","resource_id":"pip_app"}`, opStatus))
 	case r.Method == "GET" && strings.HasPrefix(path, "/operations/"):
 		reply(200, fmt.Sprintf(`{"id":%q,"status":%q,"kind":"test","resource_id":"res_1"}`, strings.TrimPrefix(path, "/operations/"), opStatus))
+	case r.Method == "DELETE" && path == "/instances/vm_vpc":
+		reply(202, `{"operation_id":"op_release","resource_id":"vm_vpc","status":"submitting"}`)
+	case r.Method == "GET" && path == "/instances/vm_vpc":
+		reply(200, `{"id":"vm_vpc","name":"blog","plan_slug":"s-1","subnet_id":"sub_1","observed_state":"running","desired_state":"running"}`)
+	case r.Method == "POST" && strings.HasSuffix(path, "/app/subnet-rules"):
+		reply(200, vpcAppConfiguredJSON)
+	case r.Method == "GET" && (path == "/instances/x1/app" || path == "/instances/vm_vpc/app"):
+		reply(200, vpcAppJSON)
+	case r.Method == "GET" && path == "/instances/vm_vpc_done/app":
+		reply(200, vpcAppConfiguredJSON)
 	case r.Method == "GET" && (strings.HasPrefix(path, "/instance-orders/") || strings.HasPrefix(path, "/database-orders/")):
 		reply(200, `{"id":"ord_1","status":"provisioned","operation_id":"op_create","amount_minor":500000,"currency":"NGN"}`)
 	case r.Method == "GET" && path == "/kubernetes-clusters/k8s_1":
@@ -993,6 +1005,7 @@ func TestEveryToolCallsOnlyItsRoutes(t *testing.T) {
 // extraArgs are what some tools need beyond their required arguments to get
 // past their own checks, so the route test reaches their API calls.
 var extraArgs = map[string]map[string]any{
+	"add_app_subnet_rules":      {"acknowledge_subnet_wide": true},
 	"create_snapshot":           {"volume_id": "x1"},
 	"goal_create":               {"kind": "cleanup_storage", "volumes": true},
 	"get_snapshot_schedule":     {"instance_id": "x1"},
