@@ -124,8 +124,20 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, v)
 	}
 	switch {
+	case r.Method == "GET" && path == "/operations/op_release":
+		reply(200, fmt.Sprintf(`{"id":"op_release","status":%q,"kind":"delete_public_ip","resource_type":"public_ip","resource_id":"pip_app"}`, opStatus))
 	case r.Method == "GET" && strings.HasPrefix(path, "/operations/"):
 		reply(200, fmt.Sprintf(`{"id":%q,"status":%q,"kind":"test","resource_id":"res_1"}`, strings.TrimPrefix(path, "/operations/"), opStatus))
+	case r.Method == "DELETE" && path == "/instances/vm_vpc":
+		reply(202, `{"operation_id":"op_release","resource_id":"vm_vpc","status":"submitting"}`)
+	case r.Method == "GET" && path == "/instances/vm_vpc":
+		reply(200, `{"id":"vm_vpc","name":"blog","plan_slug":"s-1","subnet_id":"sub_1","observed_state":"running","desired_state":"running"}`)
+	case r.Method == "POST" && strings.HasSuffix(path, "/app/subnet-rules"):
+		reply(200, vpcAppConfiguredJSON)
+	case r.Method == "GET" && (path == "/instances/x1/app" || path == "/instances/vm_vpc/app"):
+		reply(200, vpcAppJSON)
+	case r.Method == "GET" && path == "/instances/vm_vpc_done/app":
+		reply(200, vpcAppConfiguredJSON)
 	case r.Method == "GET" && (strings.HasPrefix(path, "/instance-orders/") || strings.HasPrefix(path, "/database-orders/")):
 		reply(200, `{"id":"ord_1","status":"provisioned","operation_id":"op_create","amount_minor":500000,"currency":"NGN"}`)
 	case r.Method == "GET" && path == "/kubernetes-clusters/k8s_1":
@@ -144,6 +156,24 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(200, fmt.Sprintf(`{"id":"sshg_1","instance_id":"vm_1","status":%q,"host":"203.0.113.7","port":22,"expires_at":"2026-10-24T12:15:00Z"}`, sshStatus))
 	case r.Method == "GET" && strings.HasSuffix(path, "/agent") && f.agentHost != "":
 		reply(200, f.agentHost)
+	case r.Method == "GET" && path == "/images/cimg_1":
+		reply(200, `{"id":"cimg_1","slug":"cimg_1","name":"golden","os_family":"linux","zones":["af-abj-1"],"agent_zones":["af-abj-1"],"visibility":"private","owner":"org","status":"available","min_disk_gb":25}`)
+	case r.Method == "GET" && strings.HasPrefix(path, "/apps/"):
+		reply(200, `{"slug":"ghost","name":"Ghost","version":"6","image_slug":"ubuntu-24-04","min_plan_slug":"s-1","minimums":{"vcpu":1,"memory_mb":1024,"disk_gb":25},"ports":[{"port":443,"protocol":"tcp","purpose":"HTTPS","admin_page":true}],"admin_mode":"first_visitor","admin_email_required":false,"domain_supported":true,"install_minutes":4}`)
+	case strings.HasSuffix(path, "/app") || strings.HasSuffix(path, "/app/open-admin"):
+		reply(200, `{"instance_id":"vm_1","app_slug":"ghost","app_name":"Ghost","app_version":"6","admin_mode":"first_visitor","password_available":false,"admin_access_cidr":"198.51.100.7/32","admin_open":false,"firewall_managed":true,"public_ip_state":"none","ports":[]}`)
+	case r.Method == "GET" && path == "/tunnel-summary":
+		reply(200, `{"domain":"pfargotunnel.com","edges":[],"tunnels":1,"free_tunnels":1,"max_tunnels":10,"data_capped":false,"interstitial":false,"prices":{"currency":"NGN","extra_tunnel_monthly_minor":150000,"data_per_gb_micros":5000000}}`)
+	case r.Method == "GET" && strings.HasPrefix(path, "/tunnels/") && strings.HasSuffix(path, "/domains"):
+		reply(200, `{"data":[{"id":"x1","tunnel_id":"x1","hostname":"app.example.com","status":"verified","serving":false,"records":[]}],"next_cursor":null}`)
+	case r.Method == "GET" && path == "/tunnel-credentials":
+		reply(200, `{"data":[{"id":"x1","name":"office","status":"active"}],"next_cursor":null}`)
+	case r.Method == "POST" && path == "/tunnel-credentials":
+		reply(201, `{"id":"tuc_1","name":"office","status":"pending_enrollment","enrollment_expires_at":"2026-12-27T10:15:00Z","secret":"ptc_TUNNEL-SECRET","enrollment_code":"ABCDE-FGHIJ","login_command":"pantech-tunnel login --code ABCDE-FGHIJ"}`)
+	case r.Method == "GET" && path == "/databases/db_valkey":
+		reply(200, `{"id":"db_valkey","name":"cache","engine":"valkey","port":6379,"eviction_policy":"noeviction","connection_uri":"rediss://dbadmin@db-valkey.example.net:6379/0"}`)
+	case r.Method == "GET" && path == "/pricing/rate-card":
+		reply(200, `{"nominal_month_hours":730,"vat_rate_basis_points":750,"prices_include_vat":false,"meters":[{"meter":"snapshot_gb_hour","product":"block_storage","name":"Snapshots","kind":"charge","reference_quantity":1,"reference_unit":"GB-month","prices":[{"currency":"NGN","priced":true,"unit_price_micros":136986,"reference_amount_micros":100000000,"reference_amount_minor":10000}]},{"meter":"lb_waf_hour","product":"networking","name":"WAF","kind":"charge","reference_quantity":730,"reference_unit":"hours","prices":[{"currency":"NGN","priced":true,"unit_price_micros":1,"reference_amount_micros":1,"reference_amount_minor":700000}]}],"plans":[],"appliance_load_balancer":[],"dns_free_zones":5,"kubernetes_control_plane_minor":0,"object_storage_monthly_minimum":[]}`)
 	case r.Method == "GET" && path == "/images":
 		reply(200, `{"data":[{"slug":"ubuntu-24-04","os_family":"linux","zones":["af-abj-1"],"agent_supported":true,"agent_zones":["af-abj-1"],"dynamic_ip_zones":["af-abj-1"]},{"slug":"debian-11","os_family":"linux","zones":["af-abj-1"],"agent_supported":false,"agent_zones":[],"dynamic_ip_zones":[]},{"slug":"windows-server-2025","os_family":"windows","min_vcpu":2,"min_memory_mb":4096}],"next_cursor":null}`)
 	case r.Method == "GET" && path == "/instances/vm_win":
@@ -975,6 +1005,7 @@ func TestEveryToolCallsOnlyItsRoutes(t *testing.T) {
 // extraArgs are what some tools need beyond their required arguments to get
 // past their own checks, so the route test reaches their API calls.
 var extraArgs = map[string]map[string]any{
+	"add_app_subnet_rules":      {"acknowledge_subnet_wide": true},
 	"create_snapshot":           {"volume_id": "x1"},
 	"goal_create":               {"kind": "cleanup_storage", "volumes": true},
 	"get_snapshot_schedule":     {"instance_id": "x1"},
@@ -1047,6 +1078,14 @@ var extraArgs = map[string]map[string]any{
 	"create_bucket_domain":            {"hostname": "cdn.example.com"},
 	"update_bucket_domain":            {"spa_mode": true},
 	"set_instance_dynamic_ip":         {"schedule": "weekly"},
+	"create_instance":                 {"plan_slug": "s-1", "image_id": "cimg_1", "ssh_key_id": "sshk_1", "user_data": "#cloud-config\npackages: [nginx]\n"},
+	"create_image":                    {"instance_id": "vm_1"},
+	"update_image":                    {"name": "golden"},
+	"add_tunnel_domain":               {"hostname": "app.example.com"},
+	"set_tunnel_domain_certificate":   {"certificate_id": "cert_1"},
+	"set_load_balancer_security":      {"load_balancer_id": "lb_https", "rate_limits": []any{map[string]any{"path_prefix": "/login", "requests": 10, "window_seconds": 60}}},
+	"update_database_eviction_policy": {"database_id": "db_valkey", "eviction_policy": "allkeys-lru"},
+	"get_ip_preset":                   {"preset": "cloudflare"},
 }
 
 // testCertPEM and testKeyPEM are a self-signed example.com certificate and

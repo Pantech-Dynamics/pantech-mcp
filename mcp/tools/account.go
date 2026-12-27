@@ -12,6 +12,10 @@ import (
 
 type noInput struct{}
 
+type listImagesInput struct {
+	Visibility string `json:"visibility,omitempty" jsonschema:"all (default: the catalogue and your custom images), public (the operating system catalogue) or private (only your organization's custom images)."`
+}
+
 type listPlansInput struct {
 	Placement string `json:"placement,omitempty" jsonschema:"standard (default: an instance with its own public address) or vpc (an instance in a VPC subnet). Prices differ."`
 }
@@ -29,6 +33,46 @@ type estimateInput struct {
 	ExtraStorageGB int               `json:"extra_storage_gb,omitempty" jsonschema:"Extra volume storage in GB."`
 	NetworkCount   int               `json:"network_count,omitempty" jsonschema:"Number of VPC networks."`
 	SnapshotGB     int               `json:"snapshot_gb,omitempty" jsonschema:"Snapshot storage in GB."`
+	ObjectStorage  *struct {
+		StorageGB     int `json:"storage_gb,omitempty" jsonschema:"GiB stored on average over the month."`
+		EgressGB      int `json:"egress_gb,omitempty" jsonschema:"GiB downloaded out of Pantech."`
+		WriteRequests int `json:"write_requests,omitempty" jsonschema:"Uploads, copies, listings and bucket changes."`
+		ReadRequests  int `json:"read_requests,omitempty" jsonschema:"Downloads and existence checks."`
+	} `json:"object_storage,omitempty" jsonschema:"A month of object storage."`
+	Databases []struct {
+		PlanSlug         string `json:"plan_slug" jsonschema:"A plan slug from list_plans."`
+		Quantity         int    `json:"quantity" jsonschema:"How many databases like this."`
+		RunningHours     int    `json:"running_hours,omitempty" jsonschema:"Hours each runs per month; default 730."`
+		StorageGB        int    `json:"storage_gb,omitempty" jsonschema:"Data disk in GB; default the plan's disk."`
+		Standby          bool   `json:"standby,omitempty" jsonschema:"A standby server, billed as a second server."`
+		ConnectionPooler bool   `json:"connection_pooler,omitempty"`
+		PublicEndpoint   bool   `json:"public_endpoint,omitempty" jsonschema:"A public address, billed hourly."`
+	} `json:"databases,omitempty" jsonschema:"Managed databases, up to 20 lines."`
+	LoadBalancers []struct {
+		Kind  string `json:"kind" jsonschema:"appliance (a VM with its own address) or vpc."`
+		Count int    `json:"count" jsonschema:"How many."`
+	} `json:"load_balancers,omitempty" jsonschema:"Load balancers, up to 10 lines."`
+	PublicIPCount      int `json:"public_ip_count,omitempty" jsonschema:"Additional static public IPs held all month."`
+	DNSZoneCount       int `json:"dns_zone_count,omitempty" jsonschema:"Hosted DNS zones, at most 25; the first 5 are free."`
+	KubernetesClusters []struct {
+		NodePlanSlug   string `json:"node_plan_slug" jsonschema:"The node plan slug from list_plans."`
+		NodeCount      int    `json:"node_count" jsonschema:"Worker nodes, 1 to 100."`
+		RunningHours   int    `json:"running_hours,omitempty" jsonschema:"Hours per month; default 730."`
+		PublicEndpoint bool   `json:"public_endpoint,omitempty"`
+	} `json:"kubernetes_clusters,omitempty" jsonschema:"Kubernetes clusters, up to 10 lines."`
+	Functions *struct {
+		Requests  int `json:"requests,omitempty" jsonschema:"Invocations a month."`
+		GBSeconds int `json:"gb_seconds,omitempty" jsonschema:"Memory × run time, in GiB-seconds."`
+	} `json:"functions,omitempty" jsonschema:"A month of serverless functions."`
+	IncludeVAT bool `json:"include_vat,omitempty" jsonschema:"Also return VAT and the total with VAT."`
+}
+
+// hoursOr730 is a month's running hours, all month when left out.
+func hoursOr730(h int) int {
+	if h == 0 {
+		return 730
+	}
+	return h
 }
 
 func init() {
@@ -78,12 +122,17 @@ func init() {
 
 	add(Spec{
 		Name: "list_images", Title: "List images",
-		Description: "List the operating system images an instance can be created from. An image's slug is the image_slug for create_instance. " +
+		Description: "List the images an instance can be created from: the operating system catalogue (visibility public; its slug is the image_slug for create_instance) and, where custom images are enabled, the organization's own custom images (visibility private, ids cimg_…; use the id as image_id in create_instance or rebuild_instance once status is available). " +
 			"agent_zones are the zones where an instance from it can have the Pantech agent (agent in create_instance), and dynamic_ip_zones those where it can have a dynamic IP, which the user turns on in the console or with the CLI when creating it; an image can have the first and not the second. Compare them with the zones in list_regions.",
 		Risk: Read, Idempotent: true,
 		Routes: []string{"GET /images"},
-	}, func(ctx context.Context, c *Call, _ noInput) (*Result, error) {
-		images, err := c.listImages(ctx)
+	}, func(ctx context.Context, c *Call, in listImagesInput) (*Result, error) {
+		switch in.Visibility {
+		case "", "all", "public", "private":
+		default:
+			return nil, errorf("visibility must be all, public or private.")
+		}
+		images, err := c.listImagesOf(ctx, in.Visibility)
 		if err != nil {
 			return nil, err
 		}
@@ -92,7 +141,7 @@ func init() {
 
 	add(Spec{
 		Name: "estimate_price", Title: "Estimate a monthly bill",
-		Description: "Price a whole configuration before building it: machines by plan and running hours, extra storage, VPC networks and snapshot storage. Nothing is created or charged. The result is an ESTIMATE of a month's bill, not a charge or a quote: say so when reporting it. Its amounts are exact minor-unit values converted to the currency's major unit; report them exactly as given (as an estimate), never rounded or approximated.",
+		Description: "Price a whole configuration before building it: machines by plan and running hours, extra storage, VPC networks, snapshot storage, object storage, managed databases, load balancers, public IPs, DNS zones, Kubernetes clusters and functions, optionally with VAT (include_vat). Nothing is created or charged. Lines that cannot be priced are listed in unpriced_lines. The result is an ESTIMATE of a month's bill, not a charge or a quote: say so when reporting it. Its amounts are exact minor-unit values converted to the currency's major unit; report them exactly as given (as an estimate), never rounded or approximated.",
 		Risk:        Read, Idempotent: true,
 		Routes: []string{"GET /billing/credit", "POST /pricing/estimate"},
 	}, func(ctx context.Context, c *Call, in estimateInput) (*Result, error) {
@@ -129,15 +178,33 @@ func init() {
 		if in.SnapshotGB > 0 {
 			req.SnapshotGB = pantech.Ptr(in.SnapshotGB)
 		}
+		in.extend(&req)
 		est, err := c.Client.Catalog.EstimatePrice(ctx, req)
 		if err != nil {
 			return nil, err
 		}
-		text := "Estimated monthly total: " + money(est.PricedSubtotalMinor, est.Currency) + " (an estimate of a month's bill, not a charge; the figure itself is exact, report it as given)."
+		text := "Estimated monthly total: " + money(est.PricedSubtotalMinor, est.Currency) + " before VAT (an estimate of a month's bill, not a charge; the figure itself is exact, report it as given)."
+		if est.VAT != nil && est.TotalMinor != nil {
+			text += fmt.Sprintf(" With VAT (%s): %s.", exactNumber(float64(est.VAT.RateBasisPoints)/100)+"%", money(*est.TotalMinor, est.Currency))
+		}
 		if !est.PricingComplete {
-			text += " Some lines could not be priced; see unpriced_reason in the data."
+			text += fmt.Sprintf(" %s could not be priced and are left out of the total; see unpriced_lines in the data.", plural(len(est.UnpricedLines), "line", "lines"))
 		}
 		return ok(text, est)
+	})
+
+	add(Spec{
+		Name: "get_rate_card", Title: "Get the rate card",
+		Description: "Every public price, before VAT: each billing meter's unit price (compute, storage, networking, DNS, object storage, databases, functions…), every plan's monthly server and Kubernetes node price, the appliance load balancer price, the object storage monthly minimum and the free DNS zones, in each currency. For the total of a planned setup, use estimate_price. " + exactAmounts,
+		Risk:        Read, Idempotent: true,
+		Routes: []string{"GET /pricing/rate-card"},
+	}, func(ctx context.Context, c *Call, _ noInput) (*Result, error) {
+		rc, err := c.Client.Catalog.GetRateCard(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return ok(fmt.Sprintf("%s and %s. Prices are before VAT (%s%% is added to bills); amounts are exact minor units (kobo or cents), and unit prices are in millionths of a minor unit. Report them exactly.",
+			plural(len(rc.Meters), "meter", "meters"), plural(len(rc.Plans), "plan", "plans"), exactNumber(float64(rc.VATRateBasisPoints)/100)), rc)
 	})
 
 	add(Spec{
@@ -240,4 +307,62 @@ func (in pageInput) params() *pantech.PageParams {
 // exactNumber prints a measured quantity without rounding it.
 func exactNumber(f float64) string {
 	return strconv.FormatFloat(f, 'f', -1, 64)
+}
+
+// extend adds the lines beyond machines, storage, networks and snapshots.
+func (in estimateInput) extend(req *pantech.PricingEstimateRequest) {
+	if o := in.ObjectStorage; o != nil {
+		req.ObjectStorage = &pantech.PricingObjectStorageRequest{StorageGB: pantech.Ptr(o.StorageGB), EgressGB: pantech.Ptr(o.EgressGB),
+			WriteRequests: pantech.Ptr(o.WriteRequests), ReadRequests: pantech.Ptr(o.ReadRequests)}
+	}
+	if len(in.Databases) > 0 {
+		dbs := make([]pantech.PricingDatabaseRequest, 0, len(in.Databases))
+		for _, d := range in.Databases {
+			r := pantech.PricingDatabaseRequest{PlanSlug: d.PlanSlug, Quantity: d.Quantity, RunningHours: hoursOr730(d.RunningHours)}
+			if d.StorageGB > 0 {
+				r.StorageGB = pantech.Ptr(d.StorageGB)
+			}
+			if d.Standby {
+				r.Standby = pantech.Ptr(true)
+			}
+			if d.ConnectionPooler {
+				r.ConnectionPooler = pantech.Ptr(true)
+			}
+			if d.PublicEndpoint {
+				r.PublicEndpoint = pantech.Ptr(true)
+			}
+			dbs = append(dbs, r)
+		}
+		req.Databases = &dbs
+	}
+	if len(in.LoadBalancers) > 0 {
+		lbs := make([]pantech.PricingLoadBalancerRequest, 0, len(in.LoadBalancers))
+		for _, l := range in.LoadBalancers {
+			lbs = append(lbs, pantech.PricingLoadBalancerRequest{Kind: l.Kind, Count: l.Count})
+		}
+		req.LoadBalancers = &lbs
+	}
+	if in.PublicIPCount > 0 {
+		req.PublicIPCount = pantech.Ptr(in.PublicIPCount)
+	}
+	if in.DNSZoneCount > 0 {
+		req.DNSZoneCount = pantech.Ptr(in.DNSZoneCount)
+	}
+	if len(in.KubernetesClusters) > 0 {
+		ks := make([]pantech.PricingKubernetesClusterRequest, 0, len(in.KubernetesClusters))
+		for _, k := range in.KubernetesClusters {
+			r := pantech.PricingKubernetesClusterRequest{NodePlanSlug: k.NodePlanSlug, NodeCount: k.NodeCount, RunningHours: hoursOr730(k.RunningHours)}
+			if k.PublicEndpoint {
+				r.PublicEndpoint = pantech.Ptr(true)
+			}
+			ks = append(ks, r)
+		}
+		req.KubernetesClusters = &ks
+	}
+	if f := in.Functions; f != nil {
+		req.Functions = &pantech.PricingFunctionsRequest{Requests: pantech.Ptr(f.Requests), GBSeconds: pantech.Ptr(f.GBSeconds)}
+	}
+	if in.IncludeVAT {
+		req.IncludeVAT = pantech.Ptr(true)
+	}
 }

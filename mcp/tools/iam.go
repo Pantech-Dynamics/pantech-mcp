@@ -90,6 +90,10 @@ type iamAction struct {
 	Description   string   `json:"description"`
 	ResourceTypes []string `json:"resource_types"`
 	Read          bool     `json:"read"`
+	// Destructive actions (deletes, rebuilds, revoking credentials) need an
+	// AI app connected with Manage and delete access.
+	Destructive  bool `json:"destructive"`
+	ManagersOnly bool `json:"managers_only,omitempty"`
 }
 
 type iamSettings struct {
@@ -397,7 +401,7 @@ func attachmentPath(in iamAttachInput) string {
 func init() {
 	add(Spec{
 		Name: "list_iam_actions", Title: "List access policy actions",
-		Description: "List every action an access policy can allow or deny (service:Verb, e.g. instances:Stop), with what it does, the resource types it applies to, and whether it only reads.",
+		Description: "List every action an access policy can allow or deny (service:Verb, e.g. instances:Stop), with what it does, the resource types it applies to, whether it only reads, and whether it is destructive (destructive: true, such as deletes, rebuilds and revoking credentials: an AI app needs Manage and delete access for those). Use it to write least-privilege policies: allow only the actions a team needs.",
 		Risk:        Read, Idempotent: true,
 		Routes: []string{"GET /iam/actions"},
 	}, func(ctx context.Context, c *Call, _ noInput) (*Result, error) {
@@ -405,7 +409,13 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
-		return ok(plural(len(catalog), "action", "actions")+".", catalog)
+		destructive := 0
+		for _, a := range catalog {
+			if a.Destructive {
+				destructive++
+			}
+		}
+		return ok(fmt.Sprintf("%s, %d of them destructive (deletes, rebuilds, revoking credentials).", plural(len(catalog), "action", "actions"), destructive), catalog)
 	})
 
 	add(Spec{

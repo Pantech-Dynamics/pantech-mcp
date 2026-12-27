@@ -34,16 +34,35 @@ type catalogImage struct {
 	AgentSupported     bool     `json:"agent_supported"`
 	AgentZones         []string `json:"agent_zones"`
 	DynamicIPZones     []string `json:"dynamic_ip_zones"`
+	// Custom images only (visibility private): who owns it, its state, its
+	// stored size and the smallest plan disk it fits on.
+	Visibility    string  `json:"visibility,omitempty"`
+	Owner         *string `json:"owner,omitempty"`
+	Description   *string `json:"description,omitempty"`
+	Status        *string `json:"status,omitempty"`
+	SizeBytes     *int64  `json:"size_bytes,omitempty"`
+	MinDiskGB     *int    `json:"min_disk_gb,omitempty"`
+	SourceImageID *string `json:"source_image_id,omitempty"`
+	CreatedAt     *string `json:"created_at,omitempty"`
 }
 
 func (i *catalogImage) windows() bool { return i != nil && i.OSFamily == "windows" }
 
 // listImages reads the whole catalogue of images.
 func (c *Call) listImages(ctx context.Context) ([]catalogImage, error) {
+	return c.listImagesOf(ctx, "")
+}
+
+// listImagesOf reads every image of a visibility: "" or all (the catalogue
+// and the organization's custom images), public or private.
+func (c *Call) listImagesOf(ctx context.Context, visibility string) ([]catalogImage, error) {
 	images := []catalogImage{}
 	cursor := ""
 	for range 20 {
 		q := url.Values{"limit": {"100"}}
+		if visibility != "" {
+			q.Set("visibility", visibility)
+		}
 		if cursor != "" {
 			q.Set("cursor", cursor)
 		}
@@ -95,15 +114,15 @@ func (c *Call) findImage(ctx context.Context, slug string) (*catalogImage, error
 // checkImageAccess applies an image's sign-in rules to a create: a Windows
 // image is created in the console, where the user types its password; any
 // other image needs a key. With the agent, the image must be one it runs on.
-func checkImageAccess(img *catalogImage, in createInstanceInput) error {
+func checkImageAccess(img *catalogImage, in createInstanceInput, name string) error {
 	if img.windows() {
-		return errorf("Image %s is Windows Server, which signs in with an Administrator password the user types when creating it. Passwords never pass through this server, so ask the user to create it in the console (Virtual machines > Create). Once it exists, get_remote_desktop gives its address.", arg(in.ImageSlug))
+		return errorf("Image %s is Windows Server, which signs in with an Administrator password the user types when creating it. Passwords never pass through this server, so ask the user to create it in the console (Virtual machines > Create). Once it exists, get_remote_desktop gives its address.", arg(name))
 	}
 	if in.Agent && len(img.AgentZones) == 0 {
-		return errorf("The Pantech agent does not run on image %s. Choose an image with agent_zones in list_images, or leave agent out.", arg(in.ImageSlug))
+		return errorf("The Pantech agent does not run on image %s. Choose an image with agent_zones in list_images, or leave agent out.", arg(name))
 	}
 	if in.SSHKeyID == "" {
-		return errorf("ssh_key_id is required for image %s. Call list_ssh_keys, or create_ssh_key with the user's public key.", arg(in.ImageSlug))
+		return errorf("ssh_key_id is required for image %s. Call list_ssh_keys, or create_ssh_key with the user's public key.", arg(name))
 	}
 	return nil
 }

@@ -5,6 +5,49 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 
 ## Unreleased
 
+- `deploy_function` accepts `go1.27` (Go 1.27). `go1.25` still works but is deprecated.
+
+## v0.16.0 — 2026-12-27
+
+### Added
+
+- Custom images: `list_images` takes `visibility` (`all`, `public` or `private`) and shows custom images'
+  status and size; `get_image`, `create_image` ★ (from a stopped instance or a snapshot; the preview reminds the
+  user to remove secrets first and shows the snapshot storage rate), `update_image` and `delete_image` ★.
+- `create_instance` takes `image_id` (a custom image), `user_data` (first-boot cloud-init) and a one-click app
+  (`app_slug`, `app_settings`); `rebuild_instance` takes `image_id` and `user_data`. User data is checked (at
+  most 10 KiB of text with a cloud-init header) and never echoed: previews show only its kind, size and a short
+  fingerprint, and the confirmation is bound to it.
+- One-click apps: `list_apps`, `get_app`, `get_instance_app` and `open_instance_app_admin` ★. A `first_visitor`
+  app needs the user's own public address (`app_settings.admin_access_cidr`). No tool reveals an app's
+  generated admin password: the route is excluded, and the user reads the password once in the console.
+- `add_app_subnet_rules` ★ adds the subnet rules a one-click app in a VPC subnet still needs. It requires an
+  explicit `acknowledge_subnet_wide: true` (never defaulted; false is refused before anything is read), and its
+  preview lists each rule and explains that a subnet rule admits traffic to every server in the subnet.
+  `get_instance_app` explains `required_subnet_rules` and `subnet_access`; `open_instance_app_admin` works for an
+  app in a VPC (no subnet rule changes); `delete_instance` says that a VPC app instance with a public IP releases
+  the address first and is deleted about a minute later. `verify_tunnel_domain` explains `TUNNEL_DOMAIN_TAKEN`.
+- Managed Valkey: `create_database` takes `engine: valkey` and `eviction_policy`; `get_database` shows the
+  eviction policy and `connection_uri` (without a password); `update_database_eviction_policy` ★.
+- Pantech Tunnel: `list_tunnels`, `get_tunnel`, `get_tunnel_summary`, `create_tunnel` ★ (priced from the tunnel
+  summary), `update_tunnel`, `delete_tunnel` ★, `list_tunnel_domains`, `add_tunnel_domain` ★,
+  `verify_tunnel_domain`, `set_tunnel_domain_certificate` ★, `remove_tunnel_domain` ★,
+  `list_tunnel_credentials`, `create_tunnel_credential` ★ (always a one-time login code, never the long-lived
+  secret, which is dropped if the API returns one) and `revoke_tunnel_credential` ★.
+- Load balancer security: `set_load_balancer_security` ★ (WAF, rate limits, IP lists, country rules, trusted
+  proxies, managed ranges; the preview lists what is switched off and the WAF's hourly rate),
+  `list_load_balancer_waf_events`, `get_ip_preset`, and `security` on `create_load_balancer`.
+  `update_security_group_rules` and `create_security_group` take `source_preset` (`cloudflare`).
+- Prices: `get_rate_card`, and `estimate_price` prices object storage, databases, load balancers, public IPs,
+  DNS zones, Kubernetes clusters and functions, with optional VAT.
+- `list_iam_actions` shows which actions are destructive.
+
+### Changed
+
+- Built on pantech-go v0.17.0.
+- Go 1.27.5; the container is built with `golang:1.27.5-alpine`, pinned by digest; `golang.org/x/sys` v0.51.0
+  (fixes GO-2026-5024 on Windows). CI runs govulncheck.
+
 ## v0.15.0 — 2026-12-16
 
 ### Added

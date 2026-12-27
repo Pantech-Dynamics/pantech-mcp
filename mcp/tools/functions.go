@@ -155,7 +155,7 @@ type deleteFunctionInput struct {
 
 type deployFunctionInput struct {
 	FunctionID     string           `json:"function_id" jsonschema:"The function's id, e.g. fn_…"`
-	Runtime        string           `json:"runtime" jsonschema:"The language and version: nodejs22, nodejs24, python3.12, python3.13, python3.14, bun1.3 (TypeScript or JavaScript), go1.25, ruby3.3 or php8.4."`
+	Runtime        string           `json:"runtime" jsonschema:"The language and version: nodejs22, nodejs24, python3.12, python3.13, python3.14, bun1.3 (TypeScript or JavaScript), go1.27, ruby3.3 or php8.4. go1.25 still works but is deprecated: use go1.27 for Go."`
 	Filename       string           `json:"filename,omitempty" jsonschema:"The source file's name with no folders, e.g. index.mjs, main.py, index.ts, handler.go, handler.rb or index.php. Required unless reuse_code."`
 	Content        string           `json:"content,omitempty" jsonschema:"The file's code, at most 256 KiB. The handler receives the request as an event (method, path, query, headers, body) and returns {status, headers, body}. Required unless reuse_code."`
 	ReuseCode      bool             `json:"reuse_code,omitempty" jsonschema:"true to deploy the serving version's code again with new settings (variables, memory, timeout, handler); leave out filename and content."`
@@ -167,7 +167,7 @@ type deployFunctionInput struct {
 }
 
 // functionRuntimes are the runtimes a deploy may name: a language and its version.
-var functionRuntimes = []string{"nodejs22", "nodejs24", "python3.12", "python3.13", "python3.14", "bun1.3", "go1.25", "ruby3.3", "php8.4"}
+var functionRuntimes = []string{"nodejs22", "nodejs24", "python3.12", "python3.13", "python3.14", "bun1.3", "go1.27", "go1.25", "ruby3.3", "php8.4"}
 
 type activateFunctionVersionInput struct {
 	FunctionID string `json:"function_id" jsonschema:"The function's id, e.g. fn_…"`

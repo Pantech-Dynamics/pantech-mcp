@@ -11,6 +11,17 @@ import (
 // wantRisk pins every tool's risk, so a tool cannot quietly lose its
 // confirmation step. A new tool must be added here.
 var wantRisk = map[string]Risk{
+	// v0.16.0
+	"get_image": Read, "create_image": Cost, "update_image": Write, "delete_image": Destructive,
+	"list_apps": Read, "get_app": Read, "get_instance_app": Read, "open_instance_app_admin": Exposure, "add_app_subnet_rules": Exposure,
+	"update_database_eviction_policy": Destructive,
+	"list_tunnels":                    Read, "get_tunnel": Read, "get_tunnel_summary": Read, "create_tunnel": Cost, "update_tunnel": Write,
+	"delete_tunnel": Destructive, "list_tunnel_domains": Read, "add_tunnel_domain": Exposure, "verify_tunnel_domain": Write,
+	"set_tunnel_domain_certificate": Exposure, "remove_tunnel_domain": Destructive, "list_tunnel_credentials": Read,
+	"create_tunnel_credential": Exposure, "revoke_tunnel_credential": Destructive,
+	"set_load_balancer_security": Destructive, "list_load_balancer_waf_events": Read, "get_ip_preset": Read,
+	"get_rate_card": Read,
+
 	"resource_map_search": Read, "resource_map_read": Read, "goals_list": Read, "goal_draft": Read, "goal_create": Write,
 	"goal_proposals_list": Read, "goal_proposal_approve": Destructive, "goal_proposal_reject": Write,
 	"list_functions": Read, "get_function": Read, "create_function": Exposure, "update_function": Exposure,
@@ -172,6 +183,8 @@ var noConfirmation = map[string]string{
 	"PATCH /migrations/{migration_id}":                      "rename_migration only renames a plan",
 	"PATCH /migrations/{migration_id}/items":                "update_migration_item only edits a plan; nothing is created",
 	"PATCH /certificates/{certificate_id}":                  "update_certificate only changes a description",
+	"PATCH /images/{image_id}":                              "update_image only renames a custom image or changes its description",
+	"PATCH /tunnels/{tunnel_id}":                            "update_tunnel only changes a description",
 }
 
 var toolName = regexp.MustCompile(`^[a-z][a-z0-9_]{1,63}$`)
@@ -295,7 +308,7 @@ func TestNoExcludedRoutes(t *testing.T) {
 		"POST /webhooks/{id}/rotate-secret", "PUT /databases/{id}/password", "POST /databases/{id}/reset-password",
 		"POST /instances/{id}/volume-key-credential", "DELETE /me", "GET /kubernetes-clusters/{cluster_id}/live-manifests",
 		"POST /kubernetes-clusters/{cluster_id}/apply-manifest", "POST /billing/credit/purchases", "GET /kubernetes-moves/{move_id}/manifests",
-		"POST /object-storage/keys"} {
+		"POST /object-storage/keys", "POST /instances/{instance_id}/app/credentials"} {
 		if !ExcludedRoute(r) {
 			t.Errorf("%s should be excluded", r)
 		}
@@ -317,6 +330,7 @@ func TestNoExcludedCalls(t *testing.T) {
 		"GetKubeconfig", "IssueVolumeKeyCredential", "OpenConsole", "GetLiveManifests", "ApplyManifest",
 		"ChangePassword", "ResetPassword", "Webhooks.Create", "RotateSecret", "SSHKeys.Create", "Databases.Create(",
 		"CreateCreditPurchase", "Me.Revoke", "GetReceiptPDF", "GetDelivery(", "Webhooks.Test", "ObjectStorage.CreateKey",
+		"RevealAppCredentials", `/app/credentials"`,
 		`"/kubeconfig`, `/volume-key-credential"`, `/console"`, `/live-manifests"`, `/apply-manifest"`, `/password"`, `/reset-password"`, `/rotate-secret"`,
 	}
 	files, err := filepath.Glob("*.go")

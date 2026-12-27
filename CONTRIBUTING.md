@@ -9,12 +9,13 @@ pull request.
 
 ## Development setup
 
-You need Go 1.25 or later, `make`, and optionally Docker.
+You need Go 1.27.5 or later (the version in `go.mod`), `make`, and optionally Docker.
 
 ```sh
 git clone https://github.com/Pantech-Dynamics/pantech-mcp
 cd pantech-mcp
 make test     # gofmt -l . (must print nothing), go vet ./..., go test -race ./...
+go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...   # no known vulnerabilities
 make build    # ./pantech-mcp for this machine
 make dist     # every release platform still builds (archives and SHA256SUMS in ./dist/)
 make docker   # the container image
@@ -38,11 +39,13 @@ plain `go build` fails. In that case clone `pantech-go` next to this repository 
 with a workspace file kept **outside** this repository:
 
 ```
-go 1.25.0
+go 1.27.5
 use /path/to/pantech-mcp
-use /path/to/pantech-go
-replace github.com/Pantech-Dynamics/pantech-go v0.1.0 => /path/to/pantech-go
+replace github.com/Pantech-Dynamics/pantech-go => /path/to/pantech-go
 ```
+
+(Do not also `use` the pantech-go checkout: Go refuses a workspace module that is replaced at every
+version.)
 
 ```sh
 GOWORK=/path/outside/the/repo/go.work make test

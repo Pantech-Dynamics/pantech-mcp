@@ -25,8 +25,10 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # Until pantech-go v0.1.0 is published (and go.sum has it), build
-      # against its main branch through a workspace outside the repo.
+      # Until the pantech-go version in go.mod is published (and go.sum has
+      # it), build against pantech-go's main branch through a workspace
+      # outside the repo. The replace covers every version, so it keeps
+      # working when go.mod moves to the next release.
       - name: Use a pantech-go checkout if it is not published yet
         shell: bash
         run: |
@@ -36,10 +38,9 @@ jobs:
           fi
           git clone --depth 1 https://github.com/Pantech-Dynamics/pantech-go "$RUNNER_TEMP/pantech-go"
           cat > "$RUNNER_TEMP/go.work" <<WORK
-          go 1.25.0
+          go $(go mod edit -json | jq -r .Go)
           use $GITHUB_WORKSPACE
-          use $RUNNER_TEMP/pantech-go
-          replace github.com/Pantech-Dynamics/pantech-go v0.1.0 => $RUNNER_TEMP/pantech-go
+          replace github.com/Pantech-Dynamics/pantech-go => $RUNNER_TEMP/pantech-go
           WORK
           echo "GOWORK=$RUNNER_TEMP/go.work" >> "$GITHUB_ENV"
 
@@ -52,6 +53,11 @@ jobs:
 
       # Every platform we release must still build.
       - run: make dist VERSION=ci
+
+      # Known vulnerabilities in the code the server calls, its dependencies
+      # and the standard library of the Go in go.mod.
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   docker:
     runs-on: ubuntu-latest
