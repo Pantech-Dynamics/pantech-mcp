@@ -47,6 +47,8 @@ type fakeAPI struct {
 	agentOffline bool
 	// agentHost, when set, is what GET /instances/{id}/agent answers.
 	agentHost string
+	// alertRule1, when set, is what GET /alert-rules/alr_1 answers.
+	alertRule1 string
 	// quickCreateURL, when set, replaces the cloud connections' one-click link.
 	quickCreateURL string
 	// domainPrice is every TLD's price per year in USD cents (default 1500).
@@ -100,6 +102,7 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 	disabled, opStatus, noPro, proRenewal := f.disabled, f.opStatus, f.noPro, f.proRenewal
 	price, recordVersion, awaitPayment := f.domainPrice, f.recordVersion, f.awaitPayment
+	alertRule1 := f.alertRule1
 	if price == 0 {
 		price = 1500
 	}
@@ -188,6 +191,8 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(200, `{"data":[{"id":"x1","type":"vm_burst","title":"Many servers created","enabled":true,"parameters":{"count":5,"window_minutes":10},"channels":{"email":true,"email_recipients":["usr_2"],"inbox":true,"webhook":false},"cooldown_minutes":60,"firing":false,"version":1},{"id":"alr_1","type":"risky_network","title":"SSH or RDP open to the internet","enabled":true,"parameters":{},"channels":{"email":true,"email_recipients":[],"inbox":false,"webhook":true},"cooldown_minutes":60,"firing":true,"version":3}],"next_cursor":null,"database_alert_rules":{"managed_on":"database","path":"/public/v1/databases/{database_id}/alerts","description":"On each database."}}`)
 	case r.Method == "GET" && path == "/alert-rules/x1":
 		reply(200, `{"id":"x1","type":"vm_burst","title":"Many servers created","enabled":true,"parameters":{"count":5,"window_minutes":10},"channels":{"email":true,"email_recipients":["usr_2"],"inbox":true,"webhook":false},"cooldown_minutes":60,"firing":false,"version":1}`)
+	case r.Method == "GET" && path == "/alert-rules/alr_1" && alertRule1 != "":
+		reply(200, alertRule1)
 	case r.Method == "GET" && path == "/alert-rules/alr_1":
 		reply(200, `{"id":"alr_1","type":"risky_network","title":"SSH or RDP open to the internet","enabled":true,"parameters":{},"channels":{"email":true,"email_recipients":[],"inbox":false,"webhook":true},"cooldown_minutes":60,"firing":true,"version":3}`)
 	case r.Method == "GET" && strings.HasPrefix(path, "/alert-rules/"):
