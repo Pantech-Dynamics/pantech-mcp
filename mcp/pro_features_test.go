@@ -53,8 +53,14 @@ func TestEndToEndAlertRules(t *testing.T) {
 	if res, text := call(t, cs, "update_alert_rule", map[string]any{"rule_id": "x1", "parameters": map[string]any{"count": 8}}); res.IsError {
 		t.Fatal(text)
 	}
-	if p := api.calls("PATCH", "/alert-rules/x1"); len(p) != 1 || p[0].Body != `{"parameters":{"count":8}}` || len(api.calls("GET", "/alert-rules")) != 0 {
+	if p := api.calls("PATCH", "/alert-rules/x1"); len(p) != 1 || p[0].Body != `{"parameters":{"count":8}}` {
 		t.Fatalf("parameter patch %+v", api.all())
+	}
+	// No read of any kind: not the list, not GET /alert-rules/x1.
+	for _, r := range api.all() {
+		if r.Method == "GET" {
+			t.Fatalf("a parameter change read %s: %+v", r.Path, api.all())
+		}
 	}
 
 	// Turning the rule off is confirmed.
@@ -88,6 +94,33 @@ func TestEndToEndAlertRules(t *testing.T) {
 	api.reset()
 	if res, text := call(t, cs, "delete_alert_rule", map[string]any{"rule_id": "alr_9"}); !res.IsError || !strings.Contains(text, "no alert rule alr_9") {
 		t.Fatalf("unknown rule: %s", text)
+	}
+}
+
+// A confirmed channel change whose rule changed since the preview, so that
+// it would now leave no channel on, sends nothing and says to check the
+// rule: an earlier attempt may already have been applied.
+func TestEndToEndAlertRuleChannelsChangedSinceThePreview(t *testing.T) {
+	api, srv := newFakeAPI(t)
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	args := map[string]any{"rule_id": "alr_1", "email": false}
+	res, preview := call(t, cs, "update_alert_rule", args)
+	if res.IsError || !strings.Contains(preview, "PREVIEW") {
+		t.Fatalf("preview: %s", preview)
+	}
+	// Since the preview: email on, webhook off.
+	api.mu.Lock()
+	api.alertRule1 = `{"id":"alr_1","type":"risky_network","title":"SSH or RDP open to the internet","enabled":true,"parameters":{},"channels":{"email":true,"email_recipients":[],"inbox":false,"webhook":false},"cooldown_minutes":60,"firing":true,"version":5}`
+	api.mu.Unlock()
+	api.reset()
+	confirmed := map[string]any{"rule_id": "alr_1", "email": false, "confirmation_token": structured(t, res)["data"].(map[string]any)["confirmation_token"]}
+	res, text := call(t, cs, "update_alert_rule", confirmed)
+	if !res.IsError || !strings.Contains(text, "channels have changed since the preview") || !strings.Contains(text, "get_alert_rule before doing anything else") ||
+		strings.Contains(text, "delete_alert_rule") {
+		t.Fatalf("confirmed: %s", text)
+	}
+	if n := len(api.calls("PATCH", "/alert-rules/alr_1")); n != 0 {
+		t.Fatalf("sent %d PATCHes", n)
 	}
 }
 

@@ -5,6 +5,17 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 
 ## Unreleased
 
+### Fixed
+
+- IAM policy tools treat named-only actions (`audit_logs:Read`, `audit_logs:ManageStreaming`) the way the API
+  does: an allow statement grants one only when it names it exactly. An allow wildcard that matches only
+  named-only actions (such as `audit_logs:*`) is refused, a broader one's preview says which named-only actions
+  it does not grant and that they must be listed by exact name, and a wildcard no longer counts as write access
+  because of a named-only action. Deny statements still match them by wildcard.
+- A confirmed `update_alert_rule` channel change whose rule changed since the preview, so that it would leave no
+  channel on, sends nothing and says an earlier attempt may already have been applied: check the rule with
+  `get_alert_rule` first.
+
 ## v0.17.0 — 2027-01-02
 
 ### Added

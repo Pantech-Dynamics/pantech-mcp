@@ -213,6 +213,10 @@ func statementText(s iamStatement, catalog []iamAction) string {
 		b.WriteString(" (write access)")
 	}
 	b.WriteString(" on " + resourcesText(s.Resources))
+	var left []string // named-only actions a wildcard here matches but does not grant
+	if s.Effect == "allow" {
+		left = namedOnlyNotGranted(s.Actions, catalog)
+	}
 	if c := s.Conditions; c != nil {
 		if len(c.SourceIP) > 0 {
 			b.WriteString(", only from " + strings.Join(c.SourceIP, ", "))
@@ -225,7 +229,37 @@ func statementText(s iamStatement, catalog []iamAction) string {
 			}
 		}
 	}
-	return b.String() + "."
+	b.WriteString(".")
+	if len(left) > 0 {
+		b.WriteString(" It does not grant " + strings.Join(left, ", ") + ": named-only actions are granted only when listed by their exact name, never by a wildcard.")
+	}
+	return b.String()
+}
+
+// grants reports whether an allow statement's action pattern grants a
+// catalogue action: a named-only action only by its exact name, any other
+// by a match of the pattern's wildcards.
+func grants(pattern string, c iamAction) bool {
+	if c.NamedOnly {
+		return pattern == c.Action
+	}
+	return actionMatches(pattern, c.Action)
+}
+
+// namedOnlyNotGranted is the named-only actions these allow patterns match
+// with a wildcard without naming them exactly: the statement does not grant
+// them.
+func namedOnlyNotGranted(actions []string, catalog []iamAction) []string {
+	var out []string
+	for _, c := range catalog {
+		if !c.NamedOnly || slices.Contains(actions, c.Action) {
+			continue
+		}
+		if slices.ContainsFunc(actions, func(a string) bool { return actionMatches(a, c.Action) }) {
+			out = append(out, c.Action)
+		}
+	}
+	return out
 }
 
 func resourcesText(resources []string) string {
@@ -248,9 +282,9 @@ func resourcesText(resources []string) string {
 	return strings.Join(parts, ", ")
 }
 
-// grantsWrite reports whether any action is, or matches, a non-read action
-// in the catalogue. With no catalogue it assumes so unless every action is a
-// Read.
+// grantsWrite reports whether any allow action grants a non-read action in
+// the catalogue (a named-only one only by its exact name). With no catalogue
+// it assumes so unless every action is a Read.
 func grantsWrite(actions []string, catalog []iamAction) bool {
 	for _, a := range actions {
 		if len(catalog) == 0 {
@@ -260,7 +294,7 @@ func grantsWrite(actions []string, catalog []iamAction) bool {
 			continue
 		}
 		for _, c := range catalog {
-			if !c.Read && actionMatches(a, c.Action) {
+			if !c.Read && grants(a, c) {
 				return true
 			}
 		}
@@ -272,7 +306,10 @@ func hasDeny(stmts []iamStatement) bool {
 	return slices.ContainsFunc(stmts, func(s iamStatement) bool { return s.Effect == "deny" })
 }
 
-// checkCatalog refuses actions that match nothing Pantech has.
+// checkCatalog refuses actions that match nothing Pantech has, and, in an
+// allow statement, a wildcard that matches only named-only actions: those
+// are granted only by their exact name, so it would grant nothing. A deny
+// matches named-only actions by wildcard too.
 func checkCatalog(stmts []iamStatement, catalog []iamAction) error {
 	if len(catalog) == 0 {
 		return nil
@@ -281,6 +318,9 @@ func checkCatalog(stmts []iamStatement, catalog []iamAction) error {
 		for j, a := range s.Actions {
 			if !slices.ContainsFunc(catalog, func(c iamAction) bool { return actionMatches(a, c.Action) }) {
 				return errorf("statements[%d].actions[%d] (%s) matches no Pantech action: see list_iam_actions.", i, j, a)
+			}
+			if s.Effect == "allow" && !slices.ContainsFunc(catalog, func(c iamAction) bool { return grants(a, c) }) {
+				return errorf("statements[%d].actions[%d] (%s) matches only named-only actions (%s), which a wildcard never grants: list each one by its exact name.", i, j, a, strings.Join(namedOnlyNotGranted([]string{a}, catalog), ", "))
 			}
 		}
 	}

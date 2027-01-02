@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -144,7 +145,7 @@ func (in updateAlertRuleInput) request(current *pantech.AlertRule) (pantech.Upda
 			ch.EmailRecipients = in.EmailRecipients
 		}
 		if !ch.Email && !ch.Inbox && !ch.Webhook {
-			return pantech.UpdateAlertRuleRequest{}, errorf("A rule needs at least one of email, inbox and webhook on: to silence it, set enabled to false, or delete it with delete_alert_rule.")
+			return pantech.UpdateAlertRuleRequest{}, errNoAlertChannel
 		}
 		req.Channels = &ch
 	}
@@ -153,6 +154,10 @@ func (in updateAlertRuleInput) request(current *pantech.AlertRule) (pantech.Upda
 	}
 	return req, nil
 }
+
+// errNoAlertChannel refuses a change that would leave a rule with no
+// channel on.
+var errNoAlertChannel = errorf("A rule needs at least one of email, inbox and webhook on: to silence it, set enabled to false, or delete it with delete_alert_rule.")
 
 // findAlertRule reads one rule.
 func (c *Call) findAlertRule(ctx context.Context, id string) (*pantech.AlertRule, error) {
@@ -269,6 +274,12 @@ func init() {
 			}
 		}
 		req, err := in.request(current)
+		if errors.Is(err, errNoAlertChannel) && c.idemKey != "" {
+			// Confirmed, so the preview left a channel on: the rule's
+			// channels changed since, perhaps by this very change, applied
+			// once already with its answer lost.
+			return nil, errorf("Nothing was sent: the rule's channels have changed since the preview (an earlier attempt of this change may already have been applied), and this change would now leave no channel on. Check the rule with get_alert_rule before doing anything else.")
+		}
 		if err != nil {
 			return nil, err
 		}

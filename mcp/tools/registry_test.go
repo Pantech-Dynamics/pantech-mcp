@@ -471,6 +471,62 @@ func TestRegistryNames(t *testing.T) {
 	}
 }
 
+// Named-only actions are granted only by their exact name: an allow
+// wildcard never counts as granting one, is refused when it matches nothing
+// else, and its preview says what it leaves out. A deny wildcard still
+// matches them.
+func TestIAMNamedOnlyActions(t *testing.T) {
+	catalog := []iamAction{
+		{Action: "audit_logs:Read", Read: true, NamedOnly: true},
+		{Action: "audit_logs:ManageStreaming", NamedOnly: true},
+		{Action: "alerts:Read", Read: true},
+		{Action: "instances:Read", Read: true},
+	}
+	allow := func(actions ...string) []iamStatement {
+		return []iamStatement{{Effect: "allow", Actions: actions, Resources: []string{"*"}}}
+	}
+	for _, a := range []string{"audit_logs:Rea*", "audit_logs:*", "audit_logs:Manage*"} {
+		err := checkCatalog(allow(a), catalog)
+		if err == nil || !strings.Contains(err.Error(), "matches only named-only actions") || !strings.Contains(err.Error(), "list each one by its exact name") {
+			t.Errorf("allow %s: err = %v", a, err)
+		}
+		deny := []iamStatement{{Effect: "deny", Actions: []string{a}, Resources: []string{"*"}}}
+		if err := checkCatalog(deny, catalog); err != nil {
+			t.Errorf("deny %s: %v", a, err)
+		}
+	}
+	for _, ok := range [][]string{{"audit_logs:Read"}, {"audit_logs:ManageStreaming"}, {"*"}, {"*:Read"}, {"*:Read", "audit_logs:Read"}} {
+		if err := checkCatalog(allow(ok...), catalog); err != nil {
+			t.Errorf("allow %v: %v", ok, err)
+		}
+	}
+
+	// A wildcard does not grant the named-only write action, so it is not
+	// write access; naming it is.
+	if grantsWrite([]string{"*"}, catalog) || grantsWrite([]string{"audit_logs:*"}, catalog) || !grantsWrite([]string{"audit_logs:ManageStreaming"}, catalog) {
+		t.Error("write classification of named-only actions")
+	}
+
+	// The preview of a broad allow says what it leaves out, and that
+	// named-only actions must be listed by exact name.
+	got := statementText(allow("*:Read")[0], catalog)
+	if want := "Allows *:Read on every resource. It does not grant audit_logs:Read: named-only actions are granted only when listed by their exact name, never by a wildcard."; got != want {
+		t.Errorf("text %q\nwant %q", got, want)
+	}
+	got = statementText(allow("*")[0], catalog)
+	if !strings.Contains(got, "It does not grant audit_logs:Read, audit_logs:ManageStreaming:") || strings.Contains(got, "(write access)") {
+		t.Errorf("text %q", got)
+	}
+	// Named exactly, nothing is left out.
+	if got := statementText(allow("*:Read", "audit_logs:Read")[0], catalog); strings.Contains(got, "does not grant") {
+		t.Errorf("text %q", got)
+	}
+	// A deny says nothing about it: a deny wildcard matches them.
+	if got := statementText(iamStatement{Effect: "deny", Actions: []string{"*"}, Resources: []string{"*"}}, catalog); strings.Contains(got, "does not grant") {
+		t.Errorf("deny text %q", got)
+	}
+}
+
 func TestIAMStatements(t *testing.T) {
 	mfa := true
 	good := []iamStatement{{Sid: "RestartStaging", Effect: "allow", Actions: []string{"instances:Start", "instances:Read"},
