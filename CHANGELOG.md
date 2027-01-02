@@ -5,7 +5,34 @@ tagged and released (binaries on GitHub, the image on ghcr.io).
 
 ## Unreleased
 
+## v0.17.0 — 2027-01-02
+
+### Added
+
+- Monitoring and alerts (Pantech Pro): `list_alert_rules` (with each type's parameters and ranges),
+  `get_alert_rule`, `create_alert_rule`, `update_alert_rule`,
+  `delete_alert_rule` ★, `test_alert_rule`, `list_alerts` and `acknowledge_alert`. `update_alert_rule` is
+  confirmed when it turns the rule off or turns email, inbox or webhook off, and applies a channel change to
+  the rule's current channels, read with `GET /alert-rules/{id}` (the API replaces them as a whole); it refuses
+  to leave a rule with no channel.
+  `test_alert_rule` is sent once, and `ALERT_TEST_TOO_SOON` comes back at once with a hint.
+- The organization audit log (Pantech Pro): `list_audit_log` with every filter the API takes (member, API key,
+  action or prefix, resource type and id, outcome, kind including `account_security`, `from` inclusive and `to`
+  exclusive as RFC 3339 or a day; the summary counts actions, sign-ins and account security changes), and
+  `export_audit_log` (CSV, at most 1,000 rows a call, with the next cursor).
+- Kubernetes cost insights: `get_kubernetes_cluster_costs` (totals and forecast before VAT in the summary),
+  `get_kubernetes_cost_recommendations`, `get_kubernetes_cost_insights` and `set_kubernetes_cost_insights`.
+- `list_iam_actions` shows `named_only` actions (such as `audit_logs:Read`: granted only by a policy that names
+  them exactly).
+- `PRO_RENEWAL_REQUIRED` says "Pro renewal failed — renew by <date> in the console Billing page to regain
+  access" with the credit needed, the month's total with VAT and the balance. Hints for `PRO_REQUIRED` (where an
+  owner turns Pro on), `ALERT_RULE_EXISTS`, `ALERT_TEST_TOO_SOON`,
+  `FILTER_BY_MEMBER` and `KUBERNETES_COST_WINDOW_TOO_LARGE`.
 - `deploy_function` accepts `go1.27` (Go 1.27). `go1.25` still works but is deprecated.
+
+### Changed
+
+- Built on pantech-go v0.18.0.
 
 ## v0.16.0 — 2026-12-27
 

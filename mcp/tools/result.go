@@ -66,25 +66,30 @@ func ok(text string, data any) (*Result, error) { return &Result{Text: text, Dat
 
 // The one-line fixes for the errors a user can fix themselves.
 var hints = map[string]string{
-	"AGENT_SESSIONS_NOT_FOR_API_KEYS": "Fix: work inside an instance through Pantech's hosted MCP server, connected as an AI app; a standard API key (the local server's) cannot for now.",
-	"AI_APPS_DISABLED":                "Fix: an owner of the organization can turn AI app access back on in the console under Organization › AI apps.",
-	"INSUFFICIENT_SCOPE":              "Fix: reconnect this AI app with a higher access level (Manage, or Manage and delete for deletions), or do this in the console.",
-	"MIGRATE_PLANNER_UNAVAILABLE":     "The AI planner is not available right now: plan by hand with get_migration and update_migration_item, or try again later.",
-	"MIGRATION_PROPOSAL_HELD":         "This plan needs a review by Pantech before a proposal can be applied; the plan's creator is emailed the decision. get_migration shows its review status.",
-	"MIGRATION_PROPOSAL_STALE":        "The plan changed since this proposal was made: ask for a new one with create_migration_proposal.",
-	"MIGRATION_REVIEW_REJECTED":       "Pantech did not approve moves from this plan, so nothing can be moved from it. The user can contact Pantech support; do not retry.",
-	"MIGRATION_REVIEW_REQUIRED":       "Pantech is reviewing this plan before anything moves from it; the plan's creator is emailed when it is approved. Do not retry until get_migration shows review_status approved.",
-	"CONFLICT":                        "It changed while this request was being made: read it again (for a goal's proposal, with goal_proposals_list) and show the user the current state before trying again.",
-	"GOAL_DRAFT_INVALID":              "The sentence could not be turned into a goal: ask the user to say it another way, or fill in goal_create's fields with them.",
-	"GOAL_LIMIT_REACHED":              "The organization already has 20 goals: the user can delete one in the console or CLI first.",
-	"GOAL_PAUSED_BY_PANTECH":          "Pantech paused this goal, so nothing of it runs and only Pantech support can resume it. Do not retry; the user can still reject its proposals or delete the goal.",
-	"GOAL_PLANNER_UNAVAILABLE":        "Drafting from a sentence is not available right now; everything else about goals works: fill in goal_create's fields with the user.",
-	"GOALS_UNAVAILABLE":               "Goals are not available right now: try again later.",
-	"PROPOSAL_ALREADY_DECIDED":        "This proposal was already approved, rejected or closed: goal_proposals_list shows its state. Do not retry.",
-	"PROPOSAL_EXPIRED":                "This proposal is more than 24 hours old; the goal proposes the change again if it still applies. Do not retry.",
-	"PROPOSAL_NOT_APPROVABLE":         "This proposal is advice and cannot be approved; dismiss it with goal_proposal_reject if the user wants.",
-	"PROPOSAL_STALE":                  "The resource or the proposal changed since it was read: read it again with goal_proposals_list and show the user the current proposal before approving.",
-	"UNAUTHENTICATED":                 "Fix: reconnect this AI app to Pantech (its access has expired or was revoked), or for a local server run `pantech auth login`.",
+	"AGENT_SESSIONS_NOT_FOR_API_KEYS":  "Fix: work inside an instance through Pantech's hosted MCP server, connected as an AI app; a standard API key (the local server's) cannot for now.",
+	"AI_APPS_DISABLED":                 "Fix: an owner of the organization can turn AI app access back on in the console under Organization › AI apps.",
+	"INSUFFICIENT_SCOPE":               "Fix: reconnect this AI app with a higher access level (Manage, or Manage and delete for deletions), or do this in the console.",
+	"MIGRATE_PLANNER_UNAVAILABLE":      "The AI planner is not available right now: plan by hand with get_migration and update_migration_item, or try again later.",
+	"MIGRATION_PROPOSAL_HELD":          "This plan needs a review by Pantech before a proposal can be applied; the plan's creator is emailed the decision. get_migration shows its review status.",
+	"MIGRATION_PROPOSAL_STALE":         "The plan changed since this proposal was made: ask for a new one with create_migration_proposal.",
+	"MIGRATION_REVIEW_REJECTED":        "Pantech did not approve moves from this plan, so nothing can be moved from it. The user can contact Pantech support; do not retry.",
+	"MIGRATION_REVIEW_REQUIRED":        "Pantech is reviewing this plan before anything moves from it; the plan's creator is emailed when it is approved. Do not retry until get_migration shows review_status approved.",
+	"CONFLICT":                         "It changed while this request was being made: read it again (for a goal's proposal, with goal_proposals_list) and show the user the current state before trying again.",
+	"GOAL_DRAFT_INVALID":               "The sentence could not be turned into a goal: ask the user to say it another way, or fill in goal_create's fields with them.",
+	"GOAL_LIMIT_REACHED":               "The organization already has 20 goals: the user can delete one in the console or CLI first.",
+	"GOAL_PAUSED_BY_PANTECH":           "Pantech paused this goal, so nothing of it runs and only Pantech support can resume it. Do not retry; the user can still reject its proposals or delete the goal.",
+	"GOAL_PLANNER_UNAVAILABLE":         "Drafting from a sentence is not available right now; everything else about goals works: fill in goal_create's fields with the user.",
+	"GOALS_UNAVAILABLE":                "Goals are not available right now: try again later.",
+	"PRO_REQUIRED":                     "This is part of Pantech Pro, which the organization does not have. An owner can turn it on in the console under Billing (https://console.pantechdynamics.com/billing); do not retry until then.",
+	"ALERT_RULE_EXISTS":                "The organization already has a rule of this type: change it with update_alert_rule (list_alert_rules shows its id).",
+	"ALERT_TEST_TOO_SOON":              "This rule sent a test less than a minute ago: wait a minute before testing it again.",
+	"FILTER_BY_MEMBER":                 "The organization has more than 1,000 members: filter by member_id, or by kind action.",
+	"KUBERNETES_COST_WINDOW_TOO_LARGE": "The window holds too much usage to answer at once: ask for fewer days with from and to.",
+	"PROPOSAL_ALREADY_DECIDED":         "This proposal was already approved, rejected or closed: goal_proposals_list shows its state. Do not retry.",
+	"PROPOSAL_EXPIRED":                 "This proposal is more than 24 hours old; the goal proposes the change again if it still applies. Do not retry.",
+	"PROPOSAL_NOT_APPROVABLE":          "This proposal is advice and cannot be approved; dismiss it with goal_proposal_reject if the user wants.",
+	"PROPOSAL_STALE":                   "The resource or the proposal changed since it was read: read it again with goal_proposals_list and show the user the current proposal before approving.",
+	"UNAUTHENTICATED":                  "Fix: reconnect this AI app to Pantech (its access has expired or was revoked), or for a local server run `pantech auth login`.",
 }
 
 // errNoCredentials is returned when a call has no API key to use.
@@ -154,7 +159,21 @@ func toolError(ctx context.Context, err error) *Result {
 		if h, ok := hints[e.Code]; ok {
 			b.WriteString("\n" + h)
 		}
+		if e.Code == pantech.CodeProRenewalRequired {
+			b.WriteString("\n" + proRenewalText(e))
+		}
 		data := map[string]any{"status": e.Status, "code": e.Code, "title": e.Title, "detail": e.Detail, "request_id": e.RequestID}
+		if e.GraceUntil != nil {
+			data["grace_until"] = e.GraceUntil
+		}
+		for k, v := range map[string]*int64{"amount_needed_minor": e.AmountNeededMinor, "total_minor": e.TotalMinor, "credit_balance_minor": e.CreditBalanceMinor} {
+			if v != nil {
+				data[k] = *v
+			}
+		}
+		if e.Currency != "" {
+			data["currency"] = e.Currency
+		}
 		if len(e.Errors) > 0 {
 			data["fields"] = e.Errors
 		}
@@ -244,4 +263,34 @@ func plural(n int, one, many string) string {
 		return "1 " + one
 	}
 	return fmt.Sprintf("%d %s", n, many)
+}
+
+// proRenewalText explains a 402 PRO_RENEWAL_REQUIRED in our own words, with
+// the date and the amounts the API sent.
+func proRenewalText(e *pantech.Error) string {
+	by := "the end of its grace days"
+	if e.GraceUntil != nil {
+		by = e.GraceUntil.UTC().Format("2 January 2006 15:04 UTC")
+	}
+	text := "Pro renewal failed — renew by " + by + " in the console Billing page (https://console.pantechdynamics.com/billing) to regain access. Alerting and the audit log keep recording meanwhile."
+	if e.Currency == "NGN" || e.Currency == "USD" {
+		var parts []string
+		if e.AmountNeededMinor != nil {
+			parts = append(parts, money(*e.AmountNeededMinor, e.Currency)+" more credit needed")
+		}
+		if e.TotalMinor != nil {
+			parts = append(parts, "the month is "+money(*e.TotalMinor, e.Currency)+" with VAT")
+		}
+		if e.CreditBalanceMinor != nil {
+			parts = append(parts, "the credit balance is "+money(*e.CreditBalanceMinor, e.Currency))
+		}
+		if len(parts) > 0 {
+			text += " " + strings.ToUpper(parts[0][:1]) + parts[0][1:]
+			for _, p := range parts[1:] {
+				text += "; " + p
+			}
+			text += "."
+		}
+	}
+	return text + " Do not retry until it is renewed."
 }
