@@ -100,7 +100,7 @@ or credentials file that other users can write, and an API URL that is not https
 | Storage | `list_volumes`, `create_volume` ★, `attach_volume`, `detach_volume`, `resize_volume` ★, `delete_volume` ★, `get_volume_usage`, `list_snapshots`, `create_snapshot` ★, `restore_snapshot` ★, `delete_snapshot` ★, `get_snapshot_schedule`, `set_snapshot_schedule` ★ |
 | Object Storage | `get_object_storage`, `get_object_storage_usage`, `update_object_storage_settings` ★, `list_object_storage_keys`, `revoke_object_storage_key` ★, `list_buckets`, `list_shared_buckets`, `get_bucket`, `get_bucket_stats`, `create_bucket` ★, `update_bucket` ★, `empty_bucket` ★, `delete_bucket` ★, `list_bucket_objects`, `get_bucket_object_meta`, `set_bucket_object_visibility` ★, `restore_bucket_object_version`, `delete_bucket_objects` ★, `get_bucket_cors`, `set_bucket_cors` ★, `get_bucket_lifecycle`, `set_bucket_lifecycle` ★, `get_bucket_tags`, `set_bucket_tags` ★, `get_bucket_object_lock`, `set_bucket_object_lock` ★, `list_bucket_shares`, `create_bucket_share` ★, `revoke_bucket_share` ★, `list_bucket_notifications`, `create_bucket_notification`, `update_bucket_notification` ★, `delete_bucket_notification` ★, `list_bucket_domains`, `create_bucket_domain` ★, `update_bucket_domain` ★, `delete_bucket_domain` ★ |
 | Databases | `list_databases`, `get_database`, `create_database` ★, `get_database_order`, `start_database`, `stop_database`, `resize_database_storage` ★, `update_database_access_rules` ★, `list_database_snapshots`, `create_database_snapshot` ★, `delete_database` ★, `update_database_eviction_policy` ★ (Valkey) |
-| Kubernetes | `list_kubernetes_clusters`, `get_kubernetes_cluster`, `list_kubernetes_versions`, `create_kubernetes_cluster` ★, `resize_kubernetes_node_plan` ★, `start_kubernetes_cluster`, `stop_kubernetes_cluster`, `delete_kubernetes_cluster` ★, `list_node_pools`, `create_node_pool` ★, `scale_node_pool` ★, `delete_node_pool` ★, `list_kubernetes_addons`, `toggle_kubernetes_addon` ★, `list_cluster_nodes`, `list_cluster_workloads` |
+| Kubernetes | `list_kubernetes_clusters`, `get_kubernetes_cluster`, `list_kubernetes_versions`, `create_kubernetes_cluster` ★, `resize_kubernetes_node_plan` ★, `start_kubernetes_cluster`, `stop_kubernetes_cluster`, `delete_kubernetes_cluster` ★, `list_node_pools`, `create_node_pool` ★, `scale_node_pool` ★, `delete_node_pool` ★, `list_kubernetes_addons`, `toggle_kubernetes_addon` ★, `list_cluster_nodes`, `list_cluster_workloads`, `get_kubernetes_cluster_costs`, `get_kubernetes_cost_recommendations`, `get_kubernetes_cost_insights`, `set_kubernetes_cost_insights` |
 | Inside an instance | `get_instance_agent`, `enable_instance_agent` ★, `start_tools_session`, `run_in_instance`, `read_instance_file`, `write_instance_file`, `list_instance_dir`, `get_agent_tool_call`, `list_agent_sessions`, `get_agent_session`, `list_agent_session_events`, `end_agent_session`, `get_agent_session_report` |
 | Migrate | `list_cloud_providers`, `connect_cloud_account`, `list_cloud_connections`, `get_cloud_connection`, `set_cloud_role`, `set_cloud_federation`, `enroll_migrate_agent` ★, `revoke_migrate_agent`, `retry_cloud_connection`, `disconnect_cloud_account`, `scan_cloud_account` ★, `list_cloud_scans`, `get_cloud_scan`, `plan_migration`, `list_migrations`, `get_migration`, `update_migration_item`, `rename_migration`, `delete_migration` ★, `export_migration_terraform`, `invite_migration_people` ★, `create_migration_proposal` (the AI planner), `list_migration_proposals`, `get_migration_proposal`, `apply_migration_proposal` |
 | Migrate: moves | `get_bucket_copy_access`, `set_bucket_copy_access`, `list_bucket_imports`, `get_bucket_import`, `start_bucket_import` ★, `resync_bucket_import` (★ with `mirror_deletes`), `cancel_bucket_import`, `list_server_copies`, `get_server_copy`, `start_server_copy`, `sync_server_copy`, `cut_over_server_copy` ★, `cancel_server_copy`, `list_database_imports`, `get_database_import`, `start_database_import`, `check_database_import_readiness`, `cut_over_database_import`, `cancel_database_import`, `revoke_database_import_access`, `get_kubernetes_move_source_access`, `list_kubernetes_moves`, `get_kubernetes_move`, `start_kubernetes_move`, `preview_kubernetes_move`, `apply_kubernetes_move` ★, `sync_kubernetes_move_volumes`, `cut_over_kubernetes_move`, `cancel_kubernetes_move` |
@@ -110,6 +110,8 @@ or credentials file that other users can write, and an API URL that is not https
 | Container Registry | `get_registry_namespace`, `set_registry_namespace` ★, `list_registry_repositories`, `create_registry_repository` (★ when public), `get_registry_repository`, `update_registry_repository` (★ when it makes the repository public, turns immutable tags off or sets retention), `delete_registry_repository` ★, `list_registry_tags`, `get_registry_tag`, `delete_registry_tag` ★, `list_registry_tokens`, `create_registry_token` ★, `revoke_registry_token` ★ |
 | Certificates | `list_certificates`, `get_certificate`, `request_certificate` (★ when Pantech will write validation records in your zones), `import_certificate` ★, `update_certificate`, `verify_certificate`, `reimport_certificate` ★, `export_certificate` ★, `revoke_certificate` ★, `delete_certificate` ★ |
 | Teams and access | `list_iam_actions`, `get_iam_settings`, `update_iam_settings` ★, `list_iam_teams`, `get_iam_team`, `list_iam_team_members`, `create_iam_team` ★, `update_iam_team` ★, `delete_iam_team` ★, `add_iam_team_member` ★, `remove_iam_team_member` ★, `list_iam_policies`, `get_iam_policy`, `create_iam_policy` ★, `update_iam_policy` ★, `delete_iam_policy` ★, `list_iam_policy_attachments`, `attach_iam_policy` ★, `detach_iam_policy` ★, `list_iam_members`, `get_iam_effective_access`, `simulate_iam_access` |
+| Alerts (Pantech Pro) | `list_alert_rules`, `create_alert_rule`, `update_alert_rule` (★ when turning the rule or a channel off), `delete_alert_rule` ★, `test_alert_rule`, `list_alerts`, `acknowledge_alert` |
+| Audit log (Pantech Pro) | `list_audit_log`, `export_audit_log` (CSV, up to 1,000 rows a call) |
 | Resource map | `resource_map_search` (every resource with what it cost this month, filtered by name, kind, zone and status, at most 50 at a time), `resource_map_read` (one resource, its connections and what they cost) |
 | Goals | `goals_list`, `goal_draft` (a goal from one sentence; creates nothing), `goal_create` (always asks for every change), `goal_proposals_list`, `goal_proposal_approve` ★ (one proposal at its version, only after the user approves it), `goal_proposal_reject` |
 | Other | `list_webhooks`, `list_webhook_deliveries`, `get_operation`, `wait_for_operation` |
@@ -170,6 +172,24 @@ credential (`create_tunnel_credential`). The credential is always a one-time log
 15 minutes: you run the login command on your own machine, which then holds the long-lived secret
 itself, so it never appears in the conversation. Then run the tunnel's `run_command`. Revoke a
 credential with `revoke_tunnel_credential` when a machine is retired.
+
+### Pantech Pro: alerts and the audit log
+
+Monitoring and alerts and the audit log are part of Pantech Pro; without it their tools answer
+`PRO_REQUIRED`, and an owner turns Pro on in the console under Billing. Alert rules only tell,
+nothing is blocked. Turning a rule off, turning one of its channels off or deleting it is
+confirmed first, so a planted instruction cannot switch the organization's alarms off in one step.
+`test_alert_rule` sends at most one test a minute per rule. Reading the audit log needs an API key
+whose own access policy names `audit_logs:Read` (a key with no policy cannot read it); its rows
+hold members' names, emails and addresses and are shown as account data.
+
+### Kubernetes cost insights
+
+`get_kubernetes_cluster_costs` splits what a cluster's nodes cost between workloads, idle capacity
+and the cluster itself, per namespace or workload and per day, with this month's forecast (before
+VAT). `get_kubernetes_cost_recommendations` suggests container request changes and node pool
+sizes; nothing is changed for you. `set_kubernetes_cost_insights` turns the read-only cost add-on
+on or off.
 
 ### Load balancer security
 

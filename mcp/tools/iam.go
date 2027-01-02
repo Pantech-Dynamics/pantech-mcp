@@ -94,6 +94,10 @@ type iamAction struct {
 	// AI app connected with Manage and delete access.
 	Destructive  bool `json:"destructive"`
 	ManagersOnly bool `json:"managers_only,omitempty"`
+	// NamedOnly actions (audit_logs:Read, audit_logs:ManageStreaming) are
+	// granted only by a policy that names them exactly: no wildcard, not the
+	// read baseline, and an API key only when its own policy names them.
+	NamedOnly bool `json:"named_only,omitempty"`
 }
 
 type iamSettings struct {
@@ -401,7 +405,7 @@ func attachmentPath(in iamAttachInput) string {
 func init() {
 	add(Spec{
 		Name: "list_iam_actions", Title: "List access policy actions",
-		Description: "List every action an access policy can allow or deny (service:Verb, e.g. instances:Stop), with what it does, the resource types it applies to, whether it only reads, and whether it is destructive (destructive: true, such as deletes, rebuilds and revoking credentials: an AI app needs Manage and delete access for those). Use it to write least-privilege policies: allow only the actions a team needs.",
+		Description: "List every action an access policy can allow or deny (service:Verb, e.g. instances:Stop), with what it does, the resource types it applies to, whether it only reads, whether it is destructive (destructive: true, such as deletes, rebuilds and revoking credentials: an AI app needs Manage and delete access for those), and whether it is named-only (named_only: true, such as audit_logs:Read: granted only by a policy that names it exactly, never by a wildcard such as * or *:Read). Use it to write least-privilege policies: allow only the actions a team needs.",
 		Risk:        Read, Idempotent: true,
 		Routes: []string{"GET /iam/actions"},
 	}, func(ctx context.Context, c *Call, _ noInput) (*Result, error) {

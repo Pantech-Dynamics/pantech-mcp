@@ -11,6 +11,12 @@ import (
 // wantRisk pins every tool's risk, so a tool cannot quietly lose its
 // confirmation step. A new tool must be added here.
 var wantRisk = map[string]Risk{
+	// v0.17.0
+	"list_alert_rules": Read, "create_alert_rule": Write, "update_alert_rule": Destructive, "delete_alert_rule": Destructive,
+	"test_alert_rule": Write, "list_alerts": Read, "acknowledge_alert": Write,
+	"get_kubernetes_cluster_costs": Read, "get_kubernetes_cost_recommendations": Read, "get_kubernetes_cost_insights": Read,
+	"set_kubernetes_cost_insights": Write, "list_audit_log": Read, "export_audit_log": Read,
+
 	// v0.16.0
 	"get_image": Read, "create_image": Cost, "update_image": Write, "delete_image": Destructive,
 	"list_apps": Read, "get_app": Read, "get_instance_app": Read, "open_instance_app_admin": Exposure, "add_app_subnet_rules": Exposure,
@@ -185,6 +191,7 @@ var noConfirmation = map[string]string{
 	"PATCH /certificates/{certificate_id}":                  "update_certificate only changes a description",
 	"PATCH /images/{image_id}":                              "update_image only renames a custom image or changes its description",
 	"PATCH /tunnels/{tunnel_id}":                            "update_tunnel only changes a description",
+	"PUT /kubernetes-clusters/{cluster_id}/cost-insights":   "set_kubernetes_cost_insights only turns the read-only cost add-on on or off; collected figures are kept",
 }
 
 var toolName = regexp.MustCompile(`^[a-z][a-z0-9_]{1,63}$`)
