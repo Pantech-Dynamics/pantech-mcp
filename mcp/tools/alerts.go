@@ -26,7 +26,7 @@ var alertTypes = []string{
 
 const alertTypesHelp = "vm_burst (count [5] servers created within window_minutes [10]), delete_burst (count [3] servers, databases or volumes deleted within window_minutes [10]), spend_spike (today's spend at multiplier_percent [200] of the 14-day daily average, 0 turns that off, or over daily_budget_minor / monthly_budget_minor in minor units), sign_in_new_country (no parameters), failed_sign_ins (count [5] failed sign-ins of one member within window_minutes [15]), api_key_new_location (a key used from an address it has not used in lookback_days [30]), team_change (no parameters), risky_network (SSH or RDP opened to the internet; no parameters), high_egress (a server's last hour of outbound traffic at multiplier_percent [500] of its 7-day hourly average and at least floor_mb [1024])"
 
-const proNote = " Part of Pantech Pro: without it the API answers PRO_REQUIRED."
+const proNote = " Part of Pantech Pro: without it the API answers PRO_REQUIRED, and PRO_RENEWAL_REQUIRED while a renewal is unpaid."
 
 type alertRuleInput struct {
 	RuleID string `json:"rule_id" jsonschema:"The rule's id, alr_… (from list_alert_rules)."`
@@ -154,18 +154,13 @@ func (in updateAlertRuleInput) request(current *pantech.AlertRule) (pantech.Upda
 	return req, nil
 }
 
-// findAlertRule reads one rule from the organization's rules.
+// findAlertRule reads one rule.
 func (c *Call) findAlertRule(ctx context.Context, id string) (*pantech.AlertRule, error) {
-	list, err := c.Client.Alerts.ListRules(ctx)
-	if err != nil {
-		return nil, err
+	rule, err := c.Client.Alerts.GetRule(ctx, id)
+	if pantech.IsCode(err, pantech.CodeAlertRuleNotFound) {
+		return nil, errorf("There is no alert rule %s. Call list_alert_rules for the rules' ids.", id)
 	}
-	for i := range list.Data {
-		if list.Data[i].ID == id {
-			return &list.Data[i], nil
-		}
-	}
-	return nil, errorf("There is no alert rule %s. Call list_alert_rules for the rules' ids.", id)
+	return rule, err
 }
 
 func alertRuleText(r *pantech.AlertRule) string {
@@ -183,7 +178,7 @@ func alertRuleText(r *pantech.AlertRule) string {
 func init() {
 	add(Spec{
 		Name: "list_alert_rules", Title: "List alert rules",
-		Description: "List the organization's alert rules (Monitoring and alerts): for each, its type, whether it is on and firing, its parameters, channels (email, inbox, webhook) and cooldown, and where the database alert rules are (they stay on each database). There is at most one rule per type." + proNote,
+		Description: "List the organization's alert rules (Monitoring and alerts): for each, its type, whether it is on and firing, its parameters, channels (email, inbox, webhook) and cooldown; the catalogue of alert types with each parameter's default and range (alert_types); and where the database alert rules are (they stay on each database). There is at most one rule per type." + proNote,
 		Risk:        Read, Idempotent: true,
 		Routes: []string{"GET /alert-rules"},
 	}, func(ctx context.Context, c *Call, _ noInput) (*Result, error) {
@@ -201,8 +196,24 @@ func init() {
 	})
 
 	add(Spec{
+		Name: "get_alert_rule", Title: "Get an alert rule",
+		Description: "Get one alert rule: its type, whether it is on and firing, when it last fired, its parameters, channels, recipients and cooldown." + proNote,
+		Risk:        Read, Idempotent: true,
+		Routes: []string{"GET /alert-rules/{alert_rule_id}"},
+	}, func(ctx context.Context, c *Call, in alertRuleInput) (*Result, error) {
+		if err := checkIDs("rule_id", in.RuleID); err != nil {
+			return nil, err
+		}
+		rule, err := c.findAlertRule(ctx, in.RuleID)
+		if err != nil {
+			return nil, err
+		}
+		return ok(alertRuleText(rule), rule)
+	})
+
+	add(Spec{
 		Name: "create_alert_rule", Title: "Create an alert rule",
-		Description: "Add an alert rule that tells the organization when something unusual happens. It only tells; nothing is blocked. One rule per type: a second answers ALERT_RULE_EXISTS, so change that rule with update_alert_rule instead. Types and their parameters (defaults in brackets): " + alertTypesHelp + ". Left out: on, email and inbox to the owners and admins, a 60-minute cooldown. Only events after the rule is created count. No charge beyond Pantech Pro." + proNote,
+		Description: "Add an alert rule that tells the organization when something unusual happens. It only tells; nothing is blocked. One rule per type: a second answers ALERT_RULE_EXISTS, so change that rule with update_alert_rule instead. list_alert_rules has each type's parameters and ranges (alert_types). Types and their parameters (defaults in brackets): " + alertTypesHelp + ". Left out: on, email and inbox to the owners and admins, a 60-minute cooldown. Only events after the rule is created count. No charge beyond Pantech Pro." + proNote,
 		Risk:        Write,
 		Routes:      []string{"POST /alert-rules"},
 	}, func(ctx context.Context, c *Call, in createAlertRuleInput) (*Result, error) {
@@ -222,7 +233,7 @@ func init() {
 		Description: "Change an alert rule: turn it on or off, change its parameters (merged onto the rule's), channels, recipients or cooldown. Fields left out stay as they are. Any change starts the rule over: it is no longer firing and only events from now on count. Turning the rule off or turning a channel off is confirmed, because it silences a security signal." + proNote,
 		Risk:        Destructive, Destructive: true, Idempotent: true,
 		ConfirmWhen: "when it turns the rule off or turns email, inbox or webhook off",
-		Routes:      []string{"GET /alert-rules", "PATCH /alert-rules/{alert_rule_id}"},
+		Routes:      []string{"GET /alert-rules/{alert_rule_id}", "PATCH /alert-rules/{alert_rule_id}"},
 	}, confirmOptions[updateAlertRuleInput]{
 		when: silencesAlerts,
 	}, func(ctx context.Context, c *Call, in updateAlertRuleInput) (*Preview, error) {
@@ -272,7 +283,7 @@ func init() {
 		Name: "delete_alert_rule", Title: "Delete an alert rule",
 		Description: "Delete an alert rule: nobody is told about that kind of event any more. Its past alerts stay in the history. To pause it instead, set enabled to false with update_alert_rule." + proNote,
 		Risk:        Destructive, Destructive: true,
-		Routes: []string{"GET /alert-rules", "DELETE /alert-rules/{alert_rule_id}"},
+		Routes: []string{"GET /alert-rules/{alert_rule_id}", "DELETE /alert-rules/{alert_rule_id}"},
 	}, func(ctx context.Context, c *Call, in deleteAlertRuleInput) (*Preview, error) {
 		if err := checkIDs("rule_id", in.RuleID); err != nil {
 			return nil, err

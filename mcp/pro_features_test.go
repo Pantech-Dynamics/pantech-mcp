@@ -79,6 +79,11 @@ func TestEndToEndAlertRules(t *testing.T) {
 		t.Fatalf("delete:\n%s\n%s", preview, text)
 	}
 
+	// get_alert_rule reads one rule.
+	if res, text := call(t, cs, "get_alert_rule", map[string]any{"rule_id": "alr_1"}); res.IsError || !strings.Contains(text, "is on and firing") {
+		t.Fatalf("get: %s", text)
+	}
+
 	// An unknown rule is refused on the preview.
 	api.reset()
 	if res, text := call(t, cs, "delete_alert_rule", map[string]any{"rule_id": "alr_9"}); !res.IsError || !strings.Contains(text, "no alert rule alr_9") {
@@ -120,19 +125,38 @@ func TestEndToEndProRequired(t *testing.T) {
 	}
 }
 
+func TestEndToEndProRenewalRequired(t *testing.T) {
+	api, srv := newFakeAPI(t)
+	api.proRenewal = true
+	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
+	for _, name := range []string{"list_alert_rules", "list_audit_log"} {
+		res, text := call(t, cs, name, map[string]any{})
+		if !res.IsError || !strings.Contains(text, "Pro renewal failed — renew by 9 January 2027 00:00 UTC in the console Billing page") ||
+			!strings.Contains(text, "NGN 6,125.00 more credit needed; the month is NGN 16,125.00 with VAT; the credit balance is NGN 10,000.00.") {
+			t.Fatalf("%s: %s", name, text)
+		}
+		if e := structured(t, res)["data"].(map[string]any)["error"].(map[string]any); e["amount_needed_minor"] != float64(612500) || e["currency"] != "NGN" {
+			t.Fatalf("%s error data %v", name, e)
+		}
+	}
+}
+
 func TestEndToEndAuditLog(t *testing.T) {
 	api, srv := newFakeAPI(t)
 	cs := connect(t, srv.URL+apiPrefix, testKey, nil)
 	api.reset()
-	res, text := call(t, cs, "list_audit_log", map[string]any{"member_id": "usr_1", "outcome": "refused", "kind": "action", "from": "2027-01-01", "to": "2027-01-02T12:00:00+01:00", "limit": 500})
-	if res.IsError {
+	res, text := call(t, cs, "list_audit_log", map[string]any{"member_id": "usr_1", "outcome": "refused", "kind": "account_security", "from": "2027-01-01", "to": "2027-01-02T12:00:00+01:00", "limit": 500})
+	if res.IsError || !strings.HasPrefix(text, "2 audit log entries (1 actions, 0 sign-ins, 1 account security changes).") {
 		t.Fatal(text)
+	}
+	if !strings.Contains(text, `"factor_type":"webauthn"`) {
+		t.Fatalf("account security rows are not shown: %s", text)
 	}
 	gets := api.calls("GET", "/audit-log")
 	if len(gets) != 1 {
 		t.Fatalf("%d reads", len(gets))
 	}
-	for _, want := range []string{"member_id=usr_1", "outcome=refused", "kind=action", "from=2027-01-01T00%3A00%3A00Z", "to=2027-01-02T11%3A00%3A00Z", "limit=100"} {
+	for _, want := range []string{"member_id=usr_1", "outcome=refused", "kind=account_security", "from=2027-01-01T00%3A00%3A00Z", "to=2027-01-02T11%3A00%3A00Z", "limit=100"} {
 		if !strings.Contains(gets[0].Query, want) {
 			t.Fatalf("query %q lacks %s", gets[0].Query, want)
 		}

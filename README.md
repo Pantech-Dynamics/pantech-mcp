@@ -110,7 +110,7 @@ or credentials file that other users can write, and an API URL that is not https
 | Container Registry | `get_registry_namespace`, `set_registry_namespace` ★, `list_registry_repositories`, `create_registry_repository` (★ when public), `get_registry_repository`, `update_registry_repository` (★ when it makes the repository public, turns immutable tags off or sets retention), `delete_registry_repository` ★, `list_registry_tags`, `get_registry_tag`, `delete_registry_tag` ★, `list_registry_tokens`, `create_registry_token` ★, `revoke_registry_token` ★ |
 | Certificates | `list_certificates`, `get_certificate`, `request_certificate` (★ when Pantech will write validation records in your zones), `import_certificate` ★, `update_certificate`, `verify_certificate`, `reimport_certificate` ★, `export_certificate` ★, `revoke_certificate` ★, `delete_certificate` ★ |
 | Teams and access | `list_iam_actions`, `get_iam_settings`, `update_iam_settings` ★, `list_iam_teams`, `get_iam_team`, `list_iam_team_members`, `create_iam_team` ★, `update_iam_team` ★, `delete_iam_team` ★, `add_iam_team_member` ★, `remove_iam_team_member` ★, `list_iam_policies`, `get_iam_policy`, `create_iam_policy` ★, `update_iam_policy` ★, `delete_iam_policy` ★, `list_iam_policy_attachments`, `attach_iam_policy` ★, `detach_iam_policy` ★, `list_iam_members`, `get_iam_effective_access`, `simulate_iam_access` |
-| Alerts (Pantech Pro) | `list_alert_rules`, `create_alert_rule`, `update_alert_rule` (★ when turning the rule or a channel off), `delete_alert_rule` ★, `test_alert_rule`, `list_alerts`, `acknowledge_alert` |
+| Alerts (Pantech Pro) | `list_alert_rules`, `get_alert_rule`, `create_alert_rule`, `update_alert_rule` (★ when turning the rule or a channel off), `delete_alert_rule` ★, `test_alert_rule`, `list_alerts`, `acknowledge_alert` |
 | Audit log (Pantech Pro) | `list_audit_log`, `export_audit_log` (CSV, up to 1,000 rows a call) |
 | Resource map | `resource_map_search` (every resource with what it cost this month, filtered by name, kind, zone and status, at most 50 at a time), `resource_map_read` (one resource, its connections and what they cost) |
 | Goals | `goals_list`, `goal_draft` (a goal from one sentence; creates nothing), `goal_create` (always asks for every change), `goal_proposals_list`, `goal_proposal_approve` ★ (one proposal at its version, only after the user approves it), `goal_proposal_reject` |
@@ -176,12 +176,15 @@ credential with `revoke_tunnel_credential` when a machine is retired.
 ### Pantech Pro: alerts and the audit log
 
 Monitoring and alerts and the audit log are part of Pantech Pro; without it their tools answer
-`PRO_REQUIRED`, and an owner turns Pro on in the console under Billing. Alert rules only tell,
+`PRO_REQUIRED`, and an owner turns Pro on in the console under Billing. While a renewal is unpaid
+in its grace days they answer `PRO_RENEWAL_REQUIRED`; the tool says by when to renew and what the
+renewal needs (alerting and recording go on meanwhile). Alert rules only tell,
 nothing is blocked. Turning a rule off, turning one of its channels off or deleting it is
 confirmed first, so a planted instruction cannot switch the organization's alarms off in one step.
 `test_alert_rule` sends at most one test a minute per rule. Reading the audit log needs an API key
 whose own access policy names `audit_logs:Read` (a key with no policy cannot read it); its rows
-hold members' names, emails and addresses and are shown as account data.
+(actions, sign-ins and members' own security changes) hold members' names, emails and addresses
+and are shown as account data.
 
 ### Kubernetes cost insights
 

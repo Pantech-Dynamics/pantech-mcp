@@ -24,9 +24,9 @@ type auditLogInput struct {
 	ResourceType string `json:"resource_type,omitempty" jsonschema:"Optional: only actions on this kind of resource, by id prefix, e.g. vm or sshk."`
 	ResourceID   string `json:"resource_id,omitempty" jsonschema:"Optional: only actions on this resource."`
 	Outcome      string `json:"outcome,omitempty" jsonschema:"Optional: allowed or refused."`
-	Kind         string `json:"kind,omitempty" jsonschema:"Optional: action or sign_in."`
-	From         string `json:"from,omitempty" jsonschema:"Optional: only entries at or after this time, RFC 3339 (2027-01-02T00:00:00Z) or a day (2027-01-02, UTC)."`
-	To           string `json:"to,omitempty" jsonschema:"Optional: only entries before this time, RFC 3339 or a day (UTC)."`
+	Kind         string `json:"kind,omitempty" jsonschema:"Optional: action (a change made through the console or the API), sign_in or account_security (a member's own security change: password, two-factor, passkeys, recovery codes, email, sessions signed out)."`
+	From         string `json:"from,omitempty" jsonschema:"Optional: only entries at or after this time (inclusive), RFC 3339 (2027-01-02T00:00:00Z) or a day (2027-01-02, UTC)."`
+	To           string `json:"to,omitempty" jsonschema:"Optional: only entries before this time (exclusive), RFC 3339 or a day (UTC)."`
 	Limit        int    `json:"limit,omitempty" jsonschema:"Entries per page, 1 to 100 (default 50); for export_audit_log, rows, 1 to 1000 (default 1000)."`
 	Cursor       string `json:"cursor,omitempty" jsonschema:"The next_cursor of the previous call, with the same filters."`
 }
@@ -74,10 +74,10 @@ func (in auditLogInput) params(maxLimit int) (*pantech.AuditLogParams, error) {
 		return nil, errorf("outcome must be allowed or refused.")
 	}
 	switch in.Kind {
-	case "", "action", "sign_in":
+	case "", pantech.AuditLogKindAction, pantech.AuditLogKindSignIn, pantech.AuditLogKindAccountSecurity:
 		p.Kind = in.Kind
 	default:
-		return nil, errorf("kind must be action or sign_in.")
+		return nil, errorf("kind must be action, sign_in or account_security.")
 	}
 	var err error
 	if p.From, err = parseAuditTime("from", in.From); err != nil {
@@ -97,12 +97,12 @@ func (in auditLogInput) params(maxLimit int) (*pantech.AuditLogParams, error) {
 	return p, nil
 }
 
-const auditAccessNote = " Reading it needs an API key whose own access policy names audit_logs:Read (a key with no policy, even an owner's, is refused). Part of Pantech Pro: without it the API answers PRO_REQUIRED."
+const auditAccessNote = " Reading it needs an API key whose own access policy names audit_logs:Read (a key with no policy, even an owner's, is refused). Part of Pantech Pro: rows are kept only for the time the organization had Pro; without it the API answers PRO_REQUIRED, and PRO_RENEWAL_REQUIRED while a renewal is unpaid (recording goes on)."
 
 func init() {
 	add(Spec{
 		Name: "list_audit_log", Title: "Read the audit log",
-		Description: "Read the organization's audit log, newest first: members' sign-ins (with address, approximate place and whether the country or device is new) and every change made through the console and the API, each with who did it (a member or an API key), the action, what it was on, and whether it was allowed or refused. Filters combine with AND. History is 13 months. Paginated: pass next_cursor back as cursor with the same filters." + auditAccessNote,
+		Description: "Read the organization's audit log, newest first: members' sign-ins (with address, approximate place and whether the country or device is new), their own security changes (kind account_security: password, two-factor, passkeys, recovery codes, email, sessions signed out, with the factor and whether every session was signed out) and every change made through the console and the API, each with who did it (a member or an API key), the action, what it was on, and whether it was allowed or refused. Filters combine with AND. History is 13 months. Paginated: pass next_cursor back as cursor with the same filters." + auditAccessNote,
 		Risk:        Read, Idempotent: true,
 		Routes: []string{"GET /audit-log"},
 	}, func(ctx context.Context, c *Call, in auditLogInput) (*Result, error) {
@@ -114,8 +114,13 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
-		text := plural(len(page.Items), "audit log entry", "audit log entries") + "."
-		if page.NextCursor != "" {
+		counts := map[string]int{}
+		for _, e := range page.Data {
+			counts[e.Kind]++
+		}
+		text := fmt.Sprintf("%s (%d actions, %d sign-ins, %d account security changes).", plural(len(page.Data), "audit log entry", "audit log entries"),
+			counts[pantech.AuditLogKindAction], counts[pantech.AuditLogKindSignIn], counts[pantech.AuditLogKindAccountSecurity])
+		if page.HasMore() {
 			text += " There are more: call again with cursor set to next_cursor and the same filters."
 		}
 		return ok(text, page)

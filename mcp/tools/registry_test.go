@@ -12,7 +12,7 @@ import (
 // confirmation step. A new tool must be added here.
 var wantRisk = map[string]Risk{
 	// v0.17.0
-	"list_alert_rules": Read, "create_alert_rule": Write, "update_alert_rule": Destructive, "delete_alert_rule": Destructive,
+	"list_alert_rules": Read, "get_alert_rule": Read, "create_alert_rule": Write, "update_alert_rule": Destructive, "delete_alert_rule": Destructive,
 	"test_alert_rule": Write, "list_alerts": Read, "acknowledge_alert": Write,
 	"get_kubernetes_cluster_costs": Read, "get_kubernetes_cost_recommendations": Read, "get_kubernetes_cost_insights": Read,
 	"set_kubernetes_cost_insights": Write, "list_audit_log": Read, "export_audit_log": Read,

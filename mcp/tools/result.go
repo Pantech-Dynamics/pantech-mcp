@@ -159,7 +159,21 @@ func toolError(ctx context.Context, err error) *Result {
 		if h, ok := hints[e.Code]; ok {
 			b.WriteString("\n" + h)
 		}
+		if e.Code == pantech.CodeProRenewalRequired {
+			b.WriteString("\n" + proRenewalText(e))
+		}
 		data := map[string]any{"status": e.Status, "code": e.Code, "title": e.Title, "detail": e.Detail, "request_id": e.RequestID}
+		if e.GraceUntil != nil {
+			data["grace_until"] = e.GraceUntil
+		}
+		for k, v := range map[string]*int64{"amount_needed_minor": e.AmountNeededMinor, "total_minor": e.TotalMinor, "credit_balance_minor": e.CreditBalanceMinor} {
+			if v != nil {
+				data[k] = *v
+			}
+		}
+		if e.Currency != "" {
+			data["currency"] = e.Currency
+		}
 		if len(e.Errors) > 0 {
 			data["fields"] = e.Errors
 		}
@@ -249,4 +263,34 @@ func plural(n int, one, many string) string {
 		return "1 " + one
 	}
 	return fmt.Sprintf("%d %s", n, many)
+}
+
+// proRenewalText explains a 402 PRO_RENEWAL_REQUIRED in our own words, with
+// the date and the amounts the API sent.
+func proRenewalText(e *pantech.Error) string {
+	by := "the end of its grace days"
+	if e.GraceUntil != nil {
+		by = e.GraceUntil.UTC().Format("2 January 2006 15:04 UTC")
+	}
+	text := "Pro renewal failed — renew by " + by + " in the console Billing page (https://console.pantechdynamics.com/billing) to regain access. Alerting and the audit log keep recording meanwhile."
+	if e.Currency == "NGN" || e.Currency == "USD" {
+		var parts []string
+		if e.AmountNeededMinor != nil {
+			parts = append(parts, money(*e.AmountNeededMinor, e.Currency)+" more credit needed")
+		}
+		if e.TotalMinor != nil {
+			parts = append(parts, "the month is "+money(*e.TotalMinor, e.Currency)+" with VAT")
+		}
+		if e.CreditBalanceMinor != nil {
+			parts = append(parts, "the credit balance is "+money(*e.CreditBalanceMinor, e.Currency))
+		}
+		if len(parts) > 0 {
+			text += " " + strings.ToUpper(parts[0][:1]) + parts[0][1:]
+			for _, p := range parts[1:] {
+				text += "; " + p
+			}
+			text += "."
+		}
+	}
+	return text + " Do not retry until it is renewed."
 }

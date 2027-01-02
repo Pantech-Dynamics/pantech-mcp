@@ -60,8 +60,9 @@ type fakeAPI struct {
 	// awaitPayment makes domain orders wait for a card payment.
 	awaitPayment bool
 	// noPro makes the Pantech Pro routes (alerts, the audit log) answer 402
-	// PRO_REQUIRED.
-	noPro bool
+	// PRO_REQUIRED, and proRenewal 402 PRO_RENEWAL_REQUIRED.
+	noPro      bool
+	proRenewal bool
 }
 
 type apiRequest struct {
@@ -97,7 +98,7 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ApprovalRelay: r.Header.Get(tools.ApprovalRelayHeader),
 		Query:         r.URL.RawQuery,
 	})
-	disabled, opStatus, noPro := f.disabled, f.opStatus, f.noPro
+	disabled, opStatus, noPro, proRenewal := f.disabled, f.opStatus, f.noPro, f.proRenewal
 	price, recordVersion, awaitPayment := f.domainPrice, f.recordVersion, f.awaitPayment
 	if price == 0 {
 		price = 1500
@@ -126,6 +127,12 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(http.StatusPaymentRequired)
 		fmt.Fprint(w, `{"title":"Pantech Pro required","status":402,"code":"PRO_REQUIRED","detail":"Monitoring and alerts are part of Pantech Pro. An owner can turn on Pantech Pro from billing.","request_id":"req_pro"}`)
+		return
+	}
+	if proRenewal && (strings.HasPrefix(path, "/alert") || strings.HasPrefix(path, "/audit-log")) {
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusPaymentRequired)
+		fmt.Fprint(w, `{"title":"Pantech Pro renewal required","status":402,"code":"PRO_RENEWAL_REQUIRED","detail":"Renew Pantech Pro to open this page.","request_id":"req_renew","grace_until":"2027-01-09T00:00:00Z","amount_needed_minor":612500,"total_minor":1612500,"credit_balance_minor":1000000,"currency":"NGN"}`)
 		return
 	}
 	reply := func(status int, v string) {
@@ -179,6 +186,15 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(200, `{"instance_id":"vm_1","app_slug":"ghost","app_name":"Ghost","app_version":"6","admin_mode":"first_visitor","password_available":false,"admin_access_cidr":"198.51.100.7/32","admin_open":false,"firewall_managed":true,"public_ip_state":"none","ports":[]}`)
 	case r.Method == "GET" && path == "/alert-rules":
 		reply(200, `{"data":[{"id":"x1","type":"vm_burst","title":"Many servers created","enabled":true,"parameters":{"count":5,"window_minutes":10},"channels":{"email":true,"email_recipients":["usr_2"],"inbox":true,"webhook":false},"cooldown_minutes":60,"firing":false,"version":1},{"id":"alr_1","type":"risky_network","title":"SSH or RDP open to the internet","enabled":true,"parameters":{},"channels":{"email":true,"email_recipients":[],"inbox":false,"webhook":true},"cooldown_minutes":60,"firing":true,"version":3}],"next_cursor":null,"database_alert_rules":{"managed_on":"database","path":"/public/v1/databases/{database_id}/alerts","description":"On each database."}}`)
+	case r.Method == "GET" && path == "/alert-rules/x1":
+		reply(200, `{"id":"x1","type":"vm_burst","title":"Many servers created","enabled":true,"parameters":{"count":5,"window_minutes":10},"channels":{"email":true,"email_recipients":["usr_2"],"inbox":true,"webhook":false},"cooldown_minutes":60,"firing":false,"version":1}`)
+	case r.Method == "GET" && path == "/alert-rules/alr_1":
+		reply(200, `{"id":"alr_1","type":"risky_network","title":"SSH or RDP open to the internet","enabled":true,"parameters":{},"channels":{"email":true,"email_recipients":[],"inbox":false,"webhook":true},"cooldown_minutes":60,"firing":true,"version":3}`)
+	case r.Method == "GET" && strings.HasPrefix(path, "/alert-rules/"):
+		w.Header().Set("Content-Type", "application/problem+json")
+		reply(404, `{"title":"Alert rule not found","status":404,"code":"ALERT_RULE_NOT_FOUND","detail":"No alert rule with this id exists in your organization.","request_id":"req_alr"}`)
+	case r.Method == "GET" && path == "/audit-log":
+		reply(200, `{"data":[{"id":"ae_1","kind":"action","summary":"Created SSH key deploy-key","action":"ssh-keys.create","outcome":"allowed","account_security":null},{"id":"ae_2","kind":"account_security","summary":"Added a passkey","action":"account_security.passkey_added","outcome":"allowed","account_security":{"factor_type":"webauthn","mfa_enabled":null,"sessions_revoked":false,"browser":"Firefox","os":"Linux"}}],"next_cursor":null}`)
 	case r.Method == "POST" && path == "/alert-rules/alr_soon/test":
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.Header().Set("Retry-After", "60")
